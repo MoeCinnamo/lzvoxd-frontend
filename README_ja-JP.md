@@ -54,17 +54,13 @@ lzvoxd-frontend/
 | `apiUrl`   | バックエンド API のベース URL。                    |
 | `siteName` | ページタイトルおよび UI に表示されるサイト名。     |
 
-## アイコンアトラスとライセンスについて
+## アイコンアトラス
 
-> **重要:** ライセンス上の理由により、`fontawesome-7.3.1-chihiro.zip` は Git リポジトリにコミット**されません**。アトラス生成後は必要に応じてローカルから削除してください。
-
-ローカルでアトラスを再生成する場合は、zip ファイルをリポジトリルートに配置して以下を実行してください：
+アイコンアトラスは `scripts/build-icons.mjs` により生成され、ローカルの FontAwesome SVG アーカイブ（Git にはコミットされません）から必要な SVG のみを読み取って以下を出力します：
 
 ```bash
 pnpm run icons
 ```
-
-`scripts/build-icons.mjs` はアーカイブ全体を展開せず必要な SVG のみを読み取り、以下を生成します：
 
 - スタイル/パック別の透過背景 WebP アトラス（各 **≤ 512×512 px**）：
   - `internal/assets/icons-solid.webp`
@@ -79,7 +75,7 @@ pnpm run icons
 # 依存関係のインストール
 pnpm install
 
-# WebP アイコンアトラスの再生成（ローカルに fontawesome-7.3.1-chihiro.zip が必要）
+# WebP アイコンアトラスの再生成
 pnpm run icons
 
 # 開発サーバー起動
@@ -94,4 +90,4 @@ Windows 環境では **MSYS2** または **Git Bash** から `.sh` スクリプ�
 
 ## ライセンス
 
-[LICENSE](./LICENSE) を参照してください。サードパーティ製アイコンアーカイブは本リポジトリに含まれません。
+[LICENSE](./LICENSE) を参照してください。

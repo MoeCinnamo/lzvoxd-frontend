@@ -54,17 +54,13 @@ lzvoxd-frontend/
 | `apiUrl`   | 後端 API 基礎位址。          |
 | `siteName` | 頁面標題與介面顯示的站點名。 |
 
-## 圖示碼點圖集與授權說明
+## 圖示碼點圖集
 
-> **重要提示：** 出於授權原因，`fontawesome-7.3.1-chihiro.zip` **不會**提交至 Git 儲存庫。產生圖集後可按需在本地刪除該 zip。
-
-如需在本地重新產生圖集，請將該 zip 放置於儲存庫根目錄後執行：
+圖示圖集由 `scripts/build-icons.mjs` 產生，直接從本地 FontAwesome SVG 壓縮檔（不提交至 Git 儲存庫）讀取所需 SVG 並輸出：
 
 ```bash
 pnpm run icons
 ```
-
-`scripts/build-icons.mjs` 會直接從壓縮檔讀取所需 SVG（不解壓全量檔案），並輸出：
 
 - 依風格/圖示包拆分的透明背景 WebP 圖集（單張 **≤ 512×512 px**）：
   - `internal/assets/icons-solid.webp`
@@ -79,7 +75,7 @@ pnpm run icons
 # 安裝相依套件
 pnpm install
 
-# 重新產生 WebP 圖示圖集（需本地 fontawesome-7.3.1-chihiro.zip）
+# 重新產生 WebP 圖示圖集
 pnpm run icons
 
 # 啟動開發伺服器
@@ -94,4 +90,4 @@ pnpm run dev
 
 ## 授權條款
 
-請參閱 [LICENSE](./LICENSE)。第三方字型圖示壓縮檔不包含於本儲存庫中。
+請參閱 [LICENSE](./LICENSE)。
