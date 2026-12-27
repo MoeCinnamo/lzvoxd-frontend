@@ -194,6 +194,7 @@ export function login_Page({
                   aria-label={messages.usernameLabel}
                   placeholder={messages.usernamePlaceholder}
                   clearable={false}
+                  swell
                   start={userStartIcon}
                   className="login-glass-field w-full"
                 />
@@ -211,6 +212,7 @@ export function login_Page({
                   aria-label={messages.passwordLabel}
                   placeholder={messages.passwordPlaceholder}
                   clearable={false}
+                  swell
                   start={lockStartIcon}
                   className="login-glass-field min-w-0 flex-1"
                 />
