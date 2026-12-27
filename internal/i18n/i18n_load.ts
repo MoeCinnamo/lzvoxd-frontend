@@ -24,6 +24,35 @@ export interface I18nMessages {
   readonly errLoginFailed: string;
   readonly languageName: string;
   readonly switchLanguage: string;
+  readonly consoleSubtitle: string;
+  readonly consoleNavLabel: string;
+  readonly consoleBack: string;
+  readonly sidebarCollapse: string;
+  readonly sidebarExpand: string;
+  readonly navAgents: string;
+  readonly navUsers: string;
+  readonly navSettings: string;
+  readonly logout: string;
+  readonly agentsTitle: string;
+  readonly agentsDescription: string;
+  readonly agentsRefresh: string;
+  readonly agentsNamePlaceholder: string;
+  readonly agentsNameRequired: string;
+  readonly agentsAdd: string;
+  readonly agentsAdding: string;
+  readonly agentsLoading: string;
+  readonly agentsEmpty: string;
+  readonly agentsDeleteAria: string;
+  readonly agentsLoadFailed: string;
+  readonly agentsAddFailed: string;
+  readonly agentsDeleteFailed: string;
+  readonly usersTitle: string;
+  readonly usersDescription: string;
+  readonly settingsTitle: string;
+  readonly settingsDescription: string;
+  readonly settingsSiteName: string;
+  readonly settingsApiUrl: string;
+  readonly settingsLanguage: string;
 }
 
 export const I18N_SUPPORTED: readonly I18nLocale[] = [

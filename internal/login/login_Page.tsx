@@ -32,6 +32,7 @@ export interface LoginPageProps {
   readonly locale: I18nLocale;
   readonly messages: I18nMessages;
   readonly onLocaleChange: (locale: I18nLocale) => void;
+  readonly onLoginSuccess?: (username: string) => void;
 }
 
 /**
@@ -84,6 +85,7 @@ export function login_Page({
   locale,
   messages,
   onLocaleChange,
+  onLoginSuccess,
 }: LoginPageProps) {
   const usernameRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
@@ -133,7 +135,11 @@ export function login_Page({
       remember,
     });
     if (!result.ok) {
-      setErrorMessage(messages.errLoginFailed);
+      setErrorMessage(
+        result.status === 401
+          ? messages.errLoginFailed
+          : result.message || messages.errLoginFailed,
+      );
       throw new Error(result.message);
     }
     pendingUserRef.current = result.username;
@@ -357,7 +363,11 @@ export function login_Page({
                     sweep={{
                       change: () => {
                         if (pendingUserRef.current) {
-                          setSignedInUser(pendingUserRef.current);
+                          if (onLoginSuccess) {
+                            onLoginSuccess(pendingUserRef.current);
+                          } else {
+                            setSignedInUser(pendingUserRef.current);
+                          }
                         }
                       },
                     }}

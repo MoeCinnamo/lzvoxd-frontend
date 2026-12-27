@@ -14,7 +14,7 @@ export interface IconAtlasMeta {
 }
 
 export type IconPack = "solid" | "regular";
-export type IconSolidName = "user" | "lock" | "shield-halved" | "right-to-bracket" | "circle-exclamation" | "circle-check" | "spinner" | "globe" | "moon" | "sun" | "wave-square" | "microphone";
+export type IconSolidName = "user" | "lock" | "shield-halved" | "right-to-bracket" | "circle-exclamation" | "circle-check" | "spinner" | "globe" | "moon" | "sun" | "wave-square" | "microphone" | "robot" | "users" | "gear" | "right-from-bracket" | "plus" | "trash" | "rotate" | "arrow-left" | "sidebar";
 export type IconRegularName = "user" | "eye" | "eye-slash" | "circle-check" | "circle-xmark" | "envelope";
 
 export const ICON_ATLAS_MAX_SIZE = 512;
@@ -22,7 +22,7 @@ export const ICON_ATLAS_MAX_SIZE = 512;
 export const ICON_MANIFEST: Record<IconPack, IconAtlasMeta> = {
   "solid": {
     "width": 512,
-    "height": 128,
+    "height": 192,
     "icons": {
       "user": {
         "x": 0,
@@ -93,6 +93,60 @@ export const ICON_MANIFEST: Record<IconPack, IconAtlasMeta> = {
       "microphone": {
         "x": 192,
         "y": 64,
+        "w": 64,
+        "h": 64
+      },
+      "robot": {
+        "x": 256,
+        "y": 64,
+        "w": 64,
+        "h": 64
+      },
+      "users": {
+        "x": 320,
+        "y": 64,
+        "w": 64,
+        "h": 64
+      },
+      "gear": {
+        "x": 384,
+        "y": 64,
+        "w": 64,
+        "h": 64
+      },
+      "right-from-bracket": {
+        "x": 448,
+        "y": 64,
+        "w": 64,
+        "h": 64
+      },
+      "plus": {
+        "x": 0,
+        "y": 128,
+        "w": 64,
+        "h": 64
+      },
+      "trash": {
+        "x": 64,
+        "y": 128,
+        "w": 64,
+        "h": 64
+      },
+      "rotate": {
+        "x": 128,
+        "y": 128,
+        "w": 64,
+        "h": 64
+      },
+      "arrow-left": {
+        "x": 192,
+        "y": 128,
+        "w": 64,
+        "h": 64
+      },
+      "sidebar": {
+        "x": 256,
+        "y": 128,
         "w": 64,
         "h": 64
       }

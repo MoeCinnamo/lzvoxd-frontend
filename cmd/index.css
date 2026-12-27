@@ -19,6 +19,13 @@
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
+
+  html[data-route-surface="console"],
+  html[data-route-surface="console"] body {
+    background: #f5f5f7;
+    color: #1d1d1f;
+    overflow: hidden;
+  }
 }
 
 /* Static robot-themed backdrop generated via Nano Banana (lag-free WebGL2 glass snapshot) */
@@ -40,6 +47,79 @@
   background-color: rgba(15, 23, 42, 0.32);
   border-color: rgba(255, 255, 255, 0.16);
   color: rgba(255, 255, 255, 0.92);
+}
+
+/* Console backdrop styled after Apple Music / macOS light system apps */
+.console-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background-color: #f5f5f7;
+  background-image:
+    radial-gradient(ellipse 80% 55% at 15% 0%, rgba(255, 255, 255, 0.95) 0%, rgba(245, 245, 247, 0) 70%),
+    radial-gradient(ellipse 65% 50% at 90% 100%, rgba(226, 238, 255, 0.5) 0%, rgba(245, 245, 247, 0) 68%),
+    linear-gradient(180deg, #fbfbfd 0%, #f5f5f7 100%);
+}
+
+/* Light frosted glass form controls for the console */
+.console-glass-field {
+  background-color: rgba(255, 255, 255, 0.78);
+  border-color: rgba(15, 23, 42, 0.09);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 2px 8px rgba(15, 23, 42, 0.045);
+  color: #1d1d1f;
+}
+
+.console-glass-field input::placeholder {
+  color: rgba(29, 29, 31, 0.45);
+}
+
+/* Light frosted glass surface with immediate elevation shadow (prevents flat white-to-shadow flash) */
+.console-surface-card {
+  background-color: rgba(255, 255, 255, 0.8);
+  border: 1px solid rgba(15, 23, 42, 0.06);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 8px 28px rgba(15, 23, 42, 0.06),
+    0 1px 3px rgba(15, 23, 42, 0.04);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+}
+
+/* Smooth fade-and-rise animation for console mount and refresh transitions */
+.console-enter {
+  opacity: 0;
+  transform: translate3d(0, 10px, 0) scale(0.988);
+  filter: blur(3px);
+  animation: console-enter-kf 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: opacity, transform, filter;
+}
+
+.console-enter-1 {
+  animation-delay: 25ms;
+}
+
+.console-enter-2 {
+  animation-delay: 55ms;
+}
+
+@keyframes console-enter-kf {
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0);
+  }
+}
+
+/* Hide scrollbars inside console content region while preserving scrolling */
+.console-scroll-area {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.console-scroll-area::-webkit-scrollbar {
+  display: none;
 }
 
 /* Smooth staggered entrance animation for login card and controls */
@@ -137,6 +217,13 @@
     transform: none;
     translate: none;
     scale: 1;
+    transition: none;
+  }
+
+  .console-enter {
+    opacity: 1;
+    transform: none;
+    animation: none;
     transition: none;
   }
 }
