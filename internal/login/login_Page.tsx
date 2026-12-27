@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useMemo, useRef, useState, type FormEvent } from "react";
 import { auth_Login } from "@/internal/auth/auth_api";
 import type { ConfigData } from "@/internal/config/config_load";
 import {
@@ -15,13 +15,17 @@ import {
 } from "@/pkg/liquid-glass";
 import { Checkbox } from "@/pkg/liquid-glass/controls/Checkbox";
 import { GlassInput } from "@/pkg/liquid-glass/glass-input";
+import { GlassSelect, type GlassSelectOption } from "@/pkg/liquid-glass/glass-select";
 
-const LOGIN_LOCALE_LABELS: Record<I18nLocale, string> = {
-  en: "English",
-  "zh-CN": "简体中文",
-  "zh-TW": "繁體中文",
-  "ja-JP": "日本語",
-};
+const LOGIN_LOCALE_OPTIONS: GlassSelectOption[] = I18N_SUPPORTED.map((code) => ({
+  value: code,
+  label: {
+    en: "English",
+    "zh-CN": "简体中文",
+    "zh-TW": "繁體中文",
+    "ja-JP": "日本語",
+  }[code],
+}));
 
 export interface LoginPageProps {
   readonly config: ConfigData;
@@ -63,29 +67,12 @@ export function login_Page({
 }: LoginPageProps) {
   const usernameRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
+  const pendingUserRef = useRef<string | null>(null);
   const [remember, setRemember] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [signedInUser, setSignedInUser] = useState<string | null>(null);
   const [resetKey, setResetKey] = useState(0);
-  const [langMenuOpen, setLangMenuOpen] = useState(false);
-  const langMenuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!langMenuOpen) return;
-    const handlePointerDown = (event: PointerEvent) => {
-      if (
-        langMenuRef.current &&
-        !langMenuRef.current.contains(event.target as Node)
-      ) {
-        setLangMenuOpen(false);
-      }
-    };
-    document.addEventListener("pointerdown", handlePointerDown);
-    return () => {
-      document.removeEventListener("pointerdown", handlePointerDown);
-    };
-  }, [langMenuOpen]);
 
   const userStartIcon = useMemo(
     () => (
@@ -129,7 +116,7 @@ export function login_Page({
       setErrorMessage(messages.errLoginFailed);
       throw new Error(result.message);
     }
-    setSignedInUser(result.username);
+    pendingUserRef.current = result.username;
   }, [config.apiUrl, messages, remember]);
 
   const login_handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -137,6 +124,7 @@ export function login_Page({
   };
 
   const login_handleReset = () => {
+    pendingUserRef.current = null;
     setSignedInUser(null);
     setErrorMessage(null);
     setShowPassword(false);
@@ -145,7 +133,6 @@ export function login_Page({
   };
 
   const login_selectLocale = (nextLocale: I18nLocale) => {
-    setLangMenuOpen(false);
     setErrorMessage(null);
     onLocaleChange(nextLocale);
   };
@@ -228,78 +215,63 @@ export function login_Page({
                   start={lockStartIcon}
                   className="min-w-0 flex-1"
                 />
-                <button
+                <GlassButton
                   type="button"
+                  size="lg"
+                  material="clear"
+                  tempo="quick"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={
                     showPassword ? messages.hidePassword : messages.showPassword
                   }
                   aria-pressed={showPassword}
-                  className="flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/25 bg-white/15 text-white/85 shadow-sm backdrop-blur-md transition-colors hover:bg-white/25 hover:text-white active:scale-95"
-                >
-                  <IconSprite
-                    pack="regular"
-                    name={showPassword ? "eye-slash" : "eye"}
-                    size={17}
-                  />
-                </button>
+                  icon={
+                    <IconSprite
+                      pack="regular"
+                      name={showPassword ? "eye-slash" : "eye"}
+                      size={17}
+                    />
+                  }
+                  className="h-12 w-12 !px-0 text-white/90"
+                />
               </div>
 
-              {/* Remember me & language switcher */}
-              <div className="flex items-center justify-between pt-1">
-                <Checkbox
-                  checked={remember}
-                  onChange={setRemember}
-                  label={messages.rememberMe}
-                  size="sm"
-                  theme="dark"
-                />
-
-                <div className="relative" ref={langMenuRef}>
-                  <button
-                    type="button"
-                    aria-label={messages.switchLanguage}
-                    aria-expanded={langMenuOpen}
-                    onClick={() => setLangMenuOpen((prev) => !prev)}
-                    className="flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-xs text-white/85 transition-colors hover:bg-white/15 hover:text-white"
+              {/* Remember me & animated Liquid Glass language select */}
+              <div className="flex items-center justify-between gap-3 pt-1">
+                <div className="inline-flex items-center gap-2.5 select-none">
+                  <Checkbox
+                    checked={remember}
+                    onChange={setRemember}
+                    label=""
+                    size="sm"
+                    theme="light"
+                  />
+                  <span
+                    onClick={() => setRemember((prev) => !prev)}
+                    className="cursor-pointer text-[13px] leading-5 font-medium text-white/90 hover:text-white"
                   >
-                    <IconSprite pack="solid" name="globe" size={13} />
-                    <span>{messages.languageName}</span>
-                  </button>
-
-                  {langMenuOpen && (
-                    <div
-                      role="menu"
-                      className="absolute right-0 bottom-full z-20 mb-2 min-w-[128px] overflow-hidden rounded-2xl border border-white/25 bg-slate-900/85 p-1 shadow-xl backdrop-blur-xl"
-                    >
-                      {I18N_SUPPORTED.map((item) => {
-                        const active = item === locale;
-                        return (
-                          <button
-                            key={item}
-                            type="button"
-                            role="menuitem"
-                            onClick={() => login_selectLocale(item)}
-                            className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-3 py-1.5 text-left text-xs transition-colors ${
-                              active
-                                ? "bg-sky-500/35 font-medium text-white"
-                                : "text-white/80 hover:bg-white/15 hover:text-white"
-                            }`}
-                          >
-                            <span>{LOGIN_LOCALE_LABELS[item]}</span>
-                            {active && (
-                              <IconSprite
-                                pack="solid"
-                                name="circle-check"
-                                size={11}
-                              />
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
+                    {messages.rememberMe}
+                  </span>
                 </div>
+
+                <GlassSelect
+                  label=""
+                  value={locale}
+                  onValueChange={(next) => {
+                    if (next) login_selectLocale(next as I18nLocale);
+                  }}
+                  options={LOGIN_LOCALE_OPTIONS}
+                  tempo="quick"
+                  startIcon={
+                    <IconSprite
+                      pack="solid"
+                      name="globe"
+                      size={13}
+                      className="text-white/85"
+                    />
+                  }
+                  className="w-[134px] gap-0 [&_button]:h-9 [&_button]:pr-3 [&_button]:pl-3.5 [&_button]:text-xs [&_label]:hidden"
+                />
               </div>
 
               {/* Error banner */}
@@ -313,7 +285,7 @@ export function login_Page({
                 </div>
               )}
 
-              {/* Submit action */}
+              {/* Submit action with Liquid Glass Sweep page transition */}
               <div className="pt-2">
                 <GlassActionButton
                   type="submit"
@@ -326,6 +298,13 @@ export function login_Page({
                   resetKey={resetKey}
                   icon={submitIcon}
                   onAction={login_runAction}
+                  sweep={{
+                    change: () => {
+                      if (pendingUserRef.current) {
+                        setSignedInUser(pendingUserRef.current);
+                      }
+                    },
+                  }}
                 >
                   {messages.submit}
                 </GlassActionButton>

@@ -19,7 +19,6 @@ Before modifying or creating code files, present a concise text summary covering
 - Work on a dedicated branch using standard intent prefixes: `feat/<name>` for new features, `fix/<name>` for bug fixes (and `docs/`, `refactor/`, `test/`, `chore/` as appropriate); never commit directly to `main`/`master`.
 - Never use tool or agent prefixes such as `codex/`, `claude/`, or similar in branch names.
 - Commit in small, logical steps with messages stating **what changed + verification evidence**.
-- **Never commit licensed icon archives** (such as `fontawesome-*.zip`) or raw extracted third-party SVG source trees. Only generated WebP sprite atlases and their coordinate manifests may be committed.
 
 ### 1.4 Minimal Change & Self-Investigation
 - Prefer reading callers, specs, or `git blame` before asking clarifying questions.
