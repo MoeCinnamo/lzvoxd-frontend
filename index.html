@@ -4,9 +4,139 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>lzvoxd</title>
+    <style>
+      #browser-upgrade {
+        display: none;
+        min-height: 100vh;
+        box-sizing: border-box;
+        padding: 32px 16px;
+        font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+        background: #0b1020;
+        color: #f8fafc;
+        text-align: center;
+      }
+      #browser-upgrade .upgrade-card {
+        max-width: 560px;
+        margin: 8vh auto 0;
+        padding: 32px 24px;
+        border-radius: 20px;
+        background: rgba(30, 41, 59, 0.92);
+        border: 1px solid rgba(148, 163, 184, 0.28);
+        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+      }
+      #browser-upgrade h1 {
+        margin: 0 0 12px;
+        font-size: 22px;
+        font-weight: 600;
+        color: #ffffff;
+      }
+      #browser-upgrade p {
+        margin: 0 0 8px;
+        font-size: 14px;
+        line-height: 1.65;
+        color: #cbd5e1;
+      }
+      #browser-upgrade .browser-list {
+        list-style: none;
+        margin: 20px 0 0;
+        padding: 0;
+      }
+      #browser-upgrade .browser-list li {
+        display: inline-block;
+        margin: 6px;
+      }
+      #browser-upgrade .browser-list a {
+        display: inline-block;
+        min-width: 132px;
+        padding: 10px 16px;
+        border-radius: 12px;
+        border: 1px solid rgba(56, 189, 248, 0.35);
+        background: rgba(14, 165, 233, 0.16);
+        color: #e0f2fe;
+        font-size: 14px;
+        font-weight: 500;
+        text-decoration: none;
+      }
+      #browser-upgrade .browser-list a:hover {
+        background: rgba(14, 165, 233, 0.3);
+        color: #ffffff;
+      }
+    </style>
   </head>
   <body>
+    <noscript>
+      <div
+        style="min-height:100vh;box-sizing:border-box;padding:32px 16px;font-family:system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;background:#0b1020;color:#f8fafc;text-align:center;"
+      >
+        <div
+          style="max-width:560px;margin:8vh auto 0;padding:32px 24px;border-radius:20px;background:rgba(30,41,59,0.92);border:1px solid rgba(148,163,184,0.28);box-shadow:0 20px 50px rgba(0,0,0,0.45);"
+        >
+          <h1 style="margin:0 0 12px;font-size:22px;font-weight:600;color:#ffffff;">
+            JavaScript is disabled
+          </h1>
+          <p style="margin:0 0 8px;font-size:14px;line-height:1.65;color:#cbd5e1;">
+            Please enable JavaScript in your browser settings and reload this page.
+          </p>
+          <p style="margin:0 0 8px;font-size:14px;line-height:1.65;color:#cbd5e1;">
+            请在浏览器设置中启用 JavaScript 后刷新页面。
+          </p>
+          <p style="margin:0 0 8px;font-size:14px;line-height:1.65;color:#cbd5e1;">
+            請在瀏覽器設定中啟用 JavaScript 後重新整理頁面。
+          </p>
+          <p style="margin:0;font-size:14px;line-height:1.65;color:#cbd5e1;">
+            ブラウザの設定で JavaScript を有効にしてからページを再読み込みしてください。
+          </p>
+        </div>
+      </div>
+    </noscript>
+
+    <div id="browser-upgrade" role="alert">
+      <div class="upgrade-card">
+        <h1>Your browser is outdated</h1>
+        <p>Please upgrade to one of the supported browsers below and try again.</p>
+        <p>当前浏览器版本过低或不兼容，请升级或更换为以下任一浏览器后重新访问。</p>
+        <p>目前瀏覽器版本過低或不相容，請升級或更換為以下任一瀏覽器後重新開啟。</p>
+        <p>現在のブラウザは非対応または古すぎます。以下のブラウザへアップグレードして再度アクセスしてください。</p>
+        <ul class="browser-list">
+          <li><a href="https://www.google.com/chrome" target="_blank" rel="noopener noreferrer">Chrome</a></li>
+          <li><a href="https://explore.microsoft.com/edge/download" target="_blank" rel="noopener noreferrer">Edge</a></li>
+          <li><a href="https://www.chromium.org/getting-involved/download-chromium/" target="_blank" rel="noopener noreferrer">Chromium</a></li>
+          <li><a href="https://www.supermium.net/" target="_blank" rel="noopener noreferrer">Supermium</a></li>
+          <li><a href="https://www.firefox.com" target="_blank" rel="noopener noreferrer">Firefox</a></li>
+          <li><a href="https://www.palemoon.org/" target="_blank" rel="noopener noreferrer">Pale Moon</a></li>
+        </ul>
+      </div>
+    </div>
+
     <div id="root"></div>
+
+    <!-- Minimal ES5 feature check; static 4-language markup needs no i18n script -->
+    <script>
+      if (
+        !(
+          typeof Promise === "function" &&
+          typeof fetch === "function" &&
+          typeof Symbol === "function" &&
+          typeof Map === "function" &&
+          typeof Set === "function" &&
+          typeof Object.assign === "function" &&
+          typeof Object.fromEntries === "function" &&
+          typeof Array.prototype.includes === "function" &&
+          typeof globalThis === "object" &&
+          "noModule" in document.createElement("script") &&
+          typeof window.CSS === "object" &&
+          typeof window.CSS.supports === "function"
+        )
+      ) {
+        window.__LZVOXD_UNSUPPORTED__ = true;
+        document.getElementById("root").style.display = "none";
+        document.getElementById("browser-upgrade").style.display = "block";
+      }
+    </script>
+    <script nomodule>
+      document.getElementById("root").style.display = "none";
+      document.getElementById("browser-upgrade").style.display = "block";
+    </script>
     <script type="module" src="/cmd/main.tsx"></script>
   </body>
 </html>
