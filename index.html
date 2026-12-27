@@ -4,6 +4,11 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>lzvoxd</title>
+    <script>
+      if (location.hash && location.hash.indexOf("#/login") !== 0) {
+        document.documentElement.dataset.routeSurface = "console";
+      }
+    </script>
     <style>
       #browser-upgrade {
         display: none;

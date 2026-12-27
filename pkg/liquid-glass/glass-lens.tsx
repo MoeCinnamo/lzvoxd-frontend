@@ -26,6 +26,62 @@ function cornerOf(el: Element, w: number, h: number) {
 }
 
 const svgCache = new WeakMap<Element, Map<string, HTMLImageElement>>()
+const maskImgCache = new Map<string, HTMLImageElement>()
+let maskScratch: HTMLCanvasElement | null = null
+
+function drawMaskIcon(
+  ctx: CanvasRenderingContext2D,
+  st: CSSStyleDeclaration,
+  color: string,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  redraw: () => void,
+): boolean {
+  const rawMask = st.maskImage && st.maskImage !== 'none' ? st.maskImage : st.webkitMaskImage
+  if (!rawMask || rawMask === 'none') return false
+  const match = rawMask.match(/url\((['"]?)(.*?)\1\)/)
+  if (!match?.[2]) return false
+  const url = match[2]
+  let img = maskImgCache.get(url)
+  if (!img) {
+    img = new Image()
+    img.crossOrigin = 'anonymous'
+    img.onload = redraw
+    img.src = url
+    maskImgCache.set(url, img)
+  }
+  if (!img.complete || !img.naturalWidth || !img.naturalHeight) return true
+
+  const sizeRaw = (st.maskSize || st.webkitMaskSize || '').split(/\s+/)
+  const posRaw = (st.maskPosition || st.webkitMaskPosition || '').split(/\s+/)
+  const sheetW = parseFloat(sizeRaw[0]) || img.naturalWidth
+  const sheetH = parseFloat(sizeRaw[1]) || img.naturalHeight
+  const posX = parseFloat(posRaw[0]) || 0
+  const posY = parseFloat(posRaw[1]) || 0
+
+  const dpr = Math.min(window.devicePixelRatio || 1, 2)
+  maskScratch ??= document.createElement('canvas')
+  const sw = Math.max(1, Math.round(w * dpr))
+  const sh = Math.max(1, Math.round(h * dpr))
+  if (maskScratch.width !== sw || maskScratch.height !== sh) {
+    maskScratch.width = sw
+    maskScratch.height = sh
+  }
+  const sctx = maskScratch.getContext('2d')
+  if (!sctx) return true
+  sctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  sctx.clearRect(0, 0, w, h)
+  sctx.globalCompositeOperation = 'source-over'
+  sctx.drawImage(img, posX, posY, sheetW, sheetH)
+  sctx.globalCompositeOperation = 'source-in'
+  sctx.fillStyle = color
+  sctx.fillRect(0, 0, w, h)
+  sctx.globalCompositeOperation = 'source-over'
+  ctx.drawImage(maskScratch, 0, 0, sw, sh, x, y, w, h)
+  return true
+}
 
 function drawSvg(ctx: CanvasRenderingContext2D, el: SVGSVGElement, color: string, x: number, y: number, w: number, h: number, redraw: () => void) {
   let byColor = svgCache.get(el)
@@ -85,6 +141,12 @@ export function paintOptions(
       if (r.width < 1 || r.height < 1) return
       if (back) drawSvg(back, el, through(st.color), x, y, r.width, r.height, redraw)
       if (front) drawSvg(front, el, selectedColor, x, y, r.width, r.height, redraw)
+      return
+    }
+    const hasMask = (st.maskImage && st.maskImage !== 'none') || (st.webkitMaskImage && st.webkitMaskImage !== 'none')
+    if (hasMask && r.width >= 1 && r.height >= 1) {
+      if (back) drawMaskIcon(back, st, through(st.color), x, y, r.width, r.height, redraw)
+      if (front) drawMaskIcon(front, st, selectedColor, x, y, r.width, r.height, redraw)
       return
     }
     if (back && st.display !== 'contents' && r.width > 1 && r.height > 1) {
