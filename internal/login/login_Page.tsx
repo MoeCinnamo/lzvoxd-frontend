@@ -143,9 +143,12 @@ export function login_Page({
       <div className="login-backdrop" aria-hidden="true" />
 
       <main className="relative z-10 w-full max-w-[420px]">
-        <GlassCard tintAmount="default" className="w-full p-7 shadow-2xl sm:p-8">
+        <GlassCard
+          tintAmount="default"
+          className="login-enter w-full bg-slate-900/45 p-7 shadow-2xl sm:p-8"
+        >
           {/* Brand header */}
-          <div className="mb-7 flex flex-col items-center text-center">
+          <div className="login-enter login-enter-1 mb-7 flex flex-col items-center text-center">
             <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-white/60 text-sky-600 shadow-inner ring-1 ring-white/70">
               <IconSprite pack="solid" name="microphone" size={26} />
             </div>
@@ -153,12 +156,6 @@ export function login_Page({
               {config.siteName}
             </h1>
             <p className="mt-1.5 text-sm text-white/85">{messages.subtitle}</p>
-            <div className="mt-3">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/30 bg-white/15 px-3 py-1 text-xs font-medium text-white/90 shadow-xs backdrop-blur-md">
-                <IconSprite pack="solid" name="shield-halved" size={12} />
-                <span>{messages.secureBadge}</span>
-              </span>
-            </div>
           </div>
 
           {signedInUser ? (
@@ -186,22 +183,24 @@ export function login_Page({
           ) : (
             <form onSubmit={login_handleSubmit} className="space-y-4" noValidate>
               {/* Username field (uncontrolled, no clear droplet) */}
-              <GlassInput
-                ref={usernameRef}
-                id="login-username"
-                name="username"
-                type="text"
-                size="lg"
-                autoComplete="username"
-                aria-label={messages.usernameLabel}
-                placeholder={messages.usernamePlaceholder}
-                clearable={false}
-                start={userStartIcon}
-                className="w-full"
-              />
+              <div className="login-enter login-enter-2">
+                <GlassInput
+                  ref={usernameRef}
+                  id="login-username"
+                  name="username"
+                  type="text"
+                  size="lg"
+                  autoComplete="username"
+                  aria-label={messages.usernameLabel}
+                  placeholder={messages.usernamePlaceholder}
+                  clearable={false}
+                  start={userStartIcon}
+                  className="login-glass-field w-full"
+                />
+              </div>
 
               {/* Password field + circular visibility toggle button */}
-              <div className="flex w-full items-center gap-2.5">
+              <div className="login-enter login-enter-3 flex w-full items-center gap-2.5">
                 <GlassInput
                   ref={passwordRef}
                   id="login-password"
@@ -213,7 +212,7 @@ export function login_Page({
                   placeholder={messages.passwordPlaceholder}
                   clearable={false}
                   start={lockStartIcon}
-                  className="min-w-0 flex-1"
+                  className="login-glass-field min-w-0 flex-1"
                 />
                 <GlassButton
                   type="button"
@@ -232,12 +231,12 @@ export function login_Page({
                       size={17}
                     />
                   }
-                  className="h-12 w-12 !px-0 text-white/90"
+                  className="login-glass-field h-12 w-12 !px-0 text-white/90"
                 />
               </div>
 
               {/* Remember me & animated Liquid Glass language select */}
-              <div className="flex items-center justify-between gap-3 pt-1">
+              <div className="login-enter login-enter-4 flex items-center justify-between gap-3 pt-1">
                 <div className="inline-flex items-center gap-2.5 select-none">
                   <Checkbox
                     checked={remember}
@@ -270,7 +269,7 @@ export function login_Page({
                       className="text-white/85"
                     />
                   }
-                  className="w-[134px] gap-0 [&_button]:h-9 [&_button]:pr-3 [&_button]:pl-3.5 [&_button]:text-xs [&_label]:hidden"
+                  className="w-[134px] gap-0 [&_button]:h-9 [&_button]:border-white/15 [&_button]:bg-slate-900/32 [&_button]:pr-3 [&_button]:pl-3.5 [&_button]:text-xs [&_button]:text-white/90 [&_label]:hidden"
                 />
               </div>
 
@@ -286,7 +285,7 @@ export function login_Page({
               )}
 
               {/* Submit action with Liquid Glass Sweep page transition */}
-              <div className="pt-2">
+              <div className="login-enter login-enter-5 pt-2">
                 <GlassActionButton
                   type="submit"
                   size="lg"

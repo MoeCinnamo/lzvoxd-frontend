@@ -34,3 +34,55 @@
   background-position: left center;
   background-repeat: no-repeat;
 }
+
+/* Dark-toned initial paint prevents white flash before WebGL2 Liquid Glass renders */
+.login-glass-field {
+  background-color: rgba(15, 23, 42, 0.32);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: rgba(255, 255, 255, 0.92);
+}
+
+/* Smooth staggered entrance animation for login card and controls */
+.login-enter {
+  opacity: 0;
+  transform: translate3d(0, 14px, 0) scale(0.985);
+  filter: blur(6px);
+  animation: login-enter-kf 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.login-enter-1 {
+  animation-delay: 40ms;
+}
+
+.login-enter-2 {
+  animation-delay: 110ms;
+}
+
+.login-enter-3 {
+  animation-delay: 170ms;
+}
+
+.login-enter-4 {
+  animation-delay: 230ms;
+}
+
+.login-enter-5 {
+  animation-delay: 290ms;
+}
+
+@keyframes login-enter-kf {
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-enter {
+    opacity: 1;
+    transform: none;
+    filter: none;
+    animation: none;
+  }
+}

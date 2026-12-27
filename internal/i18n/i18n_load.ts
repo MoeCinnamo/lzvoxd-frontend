@@ -3,7 +3,6 @@ export type I18nLocale = "en" | "zh-CN" | "zh-TW" | "ja-JP";
 export interface I18nMessages {
   readonly pageTitle: string;
   readonly subtitle: string;
-  readonly secureBadge: string;
   readonly usernameLabel: string;
   readonly usernamePlaceholder: string;
   readonly usernameClear: string;

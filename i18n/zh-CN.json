@@ -1,7 +1,6 @@
 {
   "pageTitle": "{siteName} - 登录",
   "subtitle": "登录以继续访问控制台",
-  "secureBadge": "安全会话",
   "usernameLabel": "用户名或邮箱",
   "usernamePlaceholder": "请输入用户名或邮箱",
   "usernameClear": "清空用户名",

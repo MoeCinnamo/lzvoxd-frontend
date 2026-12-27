@@ -1,7 +1,6 @@
 {
   "pageTitle": "{siteName} - ログイン",
   "subtitle": "コンソールへアクセスするにはログインしてください",
-  "secureBadge": "安全なセッション",
   "usernameLabel": "ユーザー名またはメールアドレス",
   "usernamePlaceholder": "ユーザー名またはメールアドレスを入力",
   "usernameClear": "ユーザー名をクリア",

@@ -1,7 +1,6 @@
 {
   "pageTitle": "{siteName} - 登入",
   "subtitle": "登入以繼續存取控制台",
-  "secureBadge": "安全工作階段",
   "usernameLabel": "使用者名稱或電子郵件",
   "usernamePlaceholder": "請輸入使用者名稱或電子郵件",
   "usernameClear": "清除使用者名稱",

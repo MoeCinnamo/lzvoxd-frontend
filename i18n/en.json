@@ -1,7 +1,6 @@
 {
   "pageTitle": "{siteName} - Sign In",
   "subtitle": "Sign in to continue to the console",
-  "secureBadge": "Secure Session",
   "usernameLabel": "Username or email",
   "usernamePlaceholder": "Enter username or email",
   "usernameClear": "Clear username",
