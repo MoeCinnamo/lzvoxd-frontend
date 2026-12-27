@@ -70,6 +70,52 @@
   animation-delay: 290ms;
 }
 
+/* Subtle pointer-following magnetic swell (GPU-composited, zero React re-renders) */
+.login-follow-swell {
+  position: relative;
+  transform: translate3d(var(--mx, 0px), var(--my, 0px), 0);
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.login-follow-swell:hover {
+  transition: transform 90ms ease-out;
+}
+
+/* Keep the select trigger anchored while its menu is open */
+.login-follow-swell:has([aria-expanded="true"]) {
+  transform: none;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Match login-follow-swell physics on the opened GlassSelect menu (no extra CSS border/box) */
+.login-select-menu-follow {
+  translate: var(--smx, 0px) var(--smy, 0px);
+  scale: 1;
+  transition:
+    translate 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    scale 260ms cubic-bezier(0.22, 1.35, 0.36, 1);
+  will-change: translate, scale;
+}
+
+.login-select-menu-follow:hover {
+  scale: 1.03;
+  transition:
+    translate 90ms ease-out,
+    scale 260ms cubic-bezier(0.22, 1.35, 0.36, 1);
+}
+
+.login-select-menu-follow:active {
+  scale: 0.992;
+  transition:
+    translate 90ms ease-out,
+    scale 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.login-select-menu-follow canvas {
+  opacity: 0.82;
+}
+
 @keyframes login-enter-kf {
   to {
     opacity: 1;
@@ -84,5 +130,13 @@
     transform: none;
     filter: none;
     animation: none;
+  }
+
+  .login-follow-swell,
+  .login-select-menu-follow {
+    transform: none;
+    translate: none;
+    scale: 1;
+    transition: none;
   }
 }

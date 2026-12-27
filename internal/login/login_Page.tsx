@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useMemo, useRef, useState, type FormEvent, type PointerEvent } from "react";
 import { auth_Login } from "@/internal/auth/auth_api";
 import type { ConfigData } from "@/internal/config/config_load";
 import {
@@ -32,6 +32,26 @@ export interface LoginPageProps {
   readonly locale: I18nLocale;
   readonly messages: I18nMessages;
   readonly onLocaleChange: (locale: I18nLocale) => void;
+}
+
+/**
+ * Updates CSS custom properties so the wrapped control gently follows the
+ * pointer while hovered without triggering React re-renders.
+ */
+function login_followPointer(event: PointerEvent<HTMLElement>): void {
+  const el = event.currentTarget;
+  const rect = el.getBoundingClientRect();
+  if (rect.width === 0 || rect.height === 0) return;
+  const px = (event.clientX - rect.left) / rect.width - 0.5;
+  const py = (event.clientY - rect.top) / rect.height - 0.5;
+  el.style.setProperty("--mx", `${(px * 8).toFixed(2)}px`);
+  el.style.setProperty("--my", `${(py * 5).toFixed(2)}px`);
+}
+
+function login_resetPointer(event: PointerEvent<HTMLElement>): void {
+  const el = event.currentTarget;
+  el.style.setProperty("--mx", "0px");
+  el.style.setProperty("--my", "0px");
 }
 
 /**
@@ -184,69 +204,93 @@ export function login_Page({
             <form onSubmit={login_handleSubmit} className="space-y-4" noValidate>
               {/* Username field (uncontrolled, no clear droplet) */}
               <div className="login-enter login-enter-2">
-                <GlassInput
-                  ref={usernameRef}
-                  id="login-username"
-                  name="username"
-                  type="text"
-                  size="lg"
-                  autoComplete="username"
-                  aria-label={messages.usernameLabel}
-                  placeholder={messages.usernamePlaceholder}
-                  clearable={false}
-                  swell
-                  start={userStartIcon}
-                  className="login-glass-field w-full"
-                />
+                <div
+                  className="login-follow-swell"
+                  onPointerMove={login_followPointer}
+                  onPointerLeave={login_resetPointer}
+                >
+                  <GlassInput
+                    ref={usernameRef}
+                    id="login-username"
+                    name="username"
+                    type="text"
+                    size="lg"
+                    autoComplete="username"
+                    aria-label={messages.usernameLabel}
+                    placeholder={messages.usernamePlaceholder}
+                    clearable={false}
+                    swell
+                    start={userStartIcon}
+                    className="login-glass-field w-full"
+                  />
+                </div>
               </div>
 
               {/* Password field + circular visibility toggle button */}
               <div className="login-enter login-enter-3 flex w-full items-center gap-2.5">
-                <GlassInput
-                  ref={passwordRef}
-                  id="login-password"
-                  name="password"
-                  type={showPassword ? "text" : "password"}
-                  size="lg"
-                  autoComplete="current-password"
-                  aria-label={messages.passwordLabel}
-                  placeholder={messages.passwordPlaceholder}
-                  clearable={false}
-                  swell
-                  start={lockStartIcon}
-                  className="login-glass-field min-w-0 flex-1"
-                />
-                <GlassButton
-                  type="button"
-                  size="lg"
-                  material="clear"
-                  tempo="quick"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={
-                    showPassword ? messages.hidePassword : messages.showPassword
-                  }
-                  aria-pressed={showPassword}
-                  icon={
-                    <IconSprite
-                      pack="regular"
-                      name={showPassword ? "eye-slash" : "eye"}
-                      size={17}
-                    />
-                  }
-                  className="login-glass-field h-12 w-12 !px-0 text-white/90"
-                />
+                <div
+                  className="login-follow-swell min-w-0 flex-1"
+                  onPointerMove={login_followPointer}
+                  onPointerLeave={login_resetPointer}
+                >
+                  <GlassInput
+                    ref={passwordRef}
+                    id="login-password"
+                    name="password"
+                    type={showPassword ? "text" : "password"}
+                    size="lg"
+                    autoComplete="current-password"
+                    aria-label={messages.passwordLabel}
+                    placeholder={messages.passwordPlaceholder}
+                    clearable={false}
+                    swell
+                    start={lockStartIcon}
+                    className="login-glass-field w-full"
+                  />
+                </div>
+                <div
+                  className="login-follow-swell shrink-0"
+                  onPointerMove={login_followPointer}
+                  onPointerLeave={login_resetPointer}
+                >
+                  <GlassButton
+                    type="button"
+                    size="lg"
+                    material="clear"
+                    tempo="quick"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={
+                      showPassword ? messages.hidePassword : messages.showPassword
+                    }
+                    aria-pressed={showPassword}
+                    icon={
+                      <IconSprite
+                        pack="regular"
+                        name={showPassword ? "eye-slash" : "eye"}
+                        size={17}
+                      />
+                    }
+                    className="login-glass-field h-12 w-12 !px-0 text-white/90"
+                  />
+                </div>
               </div>
 
               {/* Remember me & animated Liquid Glass language select */}
               <div className="login-enter login-enter-4 flex items-center justify-between gap-3 pt-1">
                 <div className="inline-flex items-center gap-2.5 select-none">
-                  <Checkbox
-                    checked={remember}
-                    onChange={setRemember}
-                    label=""
-                    size="sm"
-                    theme="light"
-                  />
+                  <div
+                    className="login-follow-swell shrink-0"
+                    onPointerMove={login_followPointer}
+                    onPointerLeave={login_resetPointer}
+                  >
+                    <Checkbox
+                      checked={remember}
+                      onChange={setRemember}
+                      label=""
+                      size="sm"
+                      theme="light"
+                    />
+                  </div>
                   <span
                     onClick={() => setRemember((prev) => !prev)}
                     className="cursor-pointer text-[13px] leading-5 font-medium text-white/90 hover:text-white"
@@ -255,24 +299,30 @@ export function login_Page({
                   </span>
                 </div>
 
-                <GlassSelect
-                  label=""
-                  value={locale}
-                  onValueChange={(next) => {
-                    if (next) login_selectLocale(next as I18nLocale);
-                  }}
-                  options={LOGIN_LOCALE_OPTIONS}
-                  tempo="quick"
-                  startIcon={
-                    <IconSprite
-                      pack="solid"
-                      name="globe"
-                      size={13}
-                      className="text-white/85"
-                    />
-                  }
-                  className="w-[134px] gap-0 [&_button]:h-9 [&_button]:border-white/15 [&_button]:bg-slate-900/32 [&_button]:pr-3 [&_button]:pl-3.5 [&_button]:text-xs [&_button]:text-white/90 [&_label]:hidden"
-                />
+                <div
+                  className="login-follow-swell"
+                  onPointerMove={login_followPointer}
+                  onPointerLeave={login_resetPointer}
+                >
+                  <GlassSelect
+                    label=""
+                    value={locale}
+                    onValueChange={(next) => {
+                      if (next) login_selectLocale(next as I18nLocale);
+                    }}
+                    options={LOGIN_LOCALE_OPTIONS}
+                    tempo="quick"
+                    startIcon={
+                      <IconSprite
+                        pack="solid"
+                        name="globe"
+                        size={13}
+                        className="text-white/85"
+                      />
+                    }
+                    className="w-[134px] gap-0 [&_button]:h-9 [&_button]:border-white/15 [&_button]:bg-slate-900/32 [&_button]:pr-3 [&_button]:pl-3.5 [&_button]:text-xs [&_button]:text-white/90 [&_label]:hidden"
+                  />
+                </div>
               </div>
 
               {/* Error banner */}
@@ -288,27 +338,33 @@ export function login_Page({
 
               {/* Submit action with Liquid Glass Sweep page transition */}
               <div className="login-enter login-enter-5 pt-2">
-                <GlassActionButton
-                  type="submit"
-                  size="lg"
-                  material="tinted"
-                  className="w-full justify-center bg-sky-600 text-white"
-                  pendingLabel={messages.pending}
-                  successLabel={messages.success}
-                  errorLabel={messages.retry}
-                  resetKey={resetKey}
-                  icon={submitIcon}
-                  onAction={login_runAction}
-                  sweep={{
-                    change: () => {
-                      if (pendingUserRef.current) {
-                        setSignedInUser(pendingUserRef.current);
-                      }
-                    },
-                  }}
+                <div
+                  className="login-follow-swell"
+                  onPointerMove={login_followPointer}
+                  onPointerLeave={login_resetPointer}
                 >
-                  {messages.submit}
-                </GlassActionButton>
+                  <GlassActionButton
+                    type="submit"
+                    size="lg"
+                    material="tinted"
+                    className="w-full justify-center bg-sky-600 text-white"
+                    pendingLabel={messages.pending}
+                    successLabel={messages.success}
+                    errorLabel={messages.retry}
+                    resetKey={resetKey}
+                    icon={submitIcon}
+                    onAction={login_runAction}
+                    sweep={{
+                      change: () => {
+                        if (pendingUserRef.current) {
+                          setSignedInUser(pendingUserRef.current);
+                        }
+                      },
+                    }}
+                  >
+                    {messages.submit}
+                  </GlassActionButton>
+                </div>
               </div>
             </form>
           )}

@@ -163,7 +163,20 @@ export function GlassSelect({ label, options, value, defaultValue, onValueChange
         data-glass-popup=""
         data-glass-skip=""
         sideOffset={12}
-        className="rounded-3xl p-1.5 text-[15px] text-neutral-900 outline-none data-[glass-tone=dark]:text-white data-[glass-tone=light]:text-neutral-900"
+        onPointerMove={(event) => {
+          const el = event.currentTarget
+          const rect = el.getBoundingClientRect()
+          if (rect.width === 0 || rect.height === 0) return
+          const px = (event.clientX - rect.left) / rect.width - 0.5
+          const py = (event.clientY - rect.top) / rect.height - 0.5
+          el.style.setProperty('--smx', `${(px * 8).toFixed(2)}px`)
+          el.style.setProperty('--smy', `${(py * 5).toFixed(2)}px`)
+        }}
+        onPointerLeave={(event) => {
+          event.currentTarget.style.setProperty('--smx', '0px')
+          event.currentTarget.style.setProperty('--smy', '0px')
+        }}
+        className="login-select-menu-follow rounded-3xl p-1.5 text-[15px] text-neutral-900 outline-none data-[glass-tone=dark]:text-white data-[glass-tone=light]:text-neutral-900"
       >
         <GlassPopupSurface popup={popup} />
         {search ? (
