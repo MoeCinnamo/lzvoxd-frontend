@@ -16,14 +16,16 @@
 
 ```text
 lzvoxd-frontend/
-├── assets/                     # 生成された透過 WebP アイコンアトラス（≤512×512）
 ├── cmd/
 │   ├── App.tsx                 # ルートアプリコンポーネント
 │   ├── index.css               # Tailwind CSS v4 および背景スタイル
 │   └── main.tsx                # エントリポイント
+├── i18n/                       # 多言語翻訳 JSON（en, zh-CN, zh-TW, ja-JP）
 ├── internal/
+│   ├── assets/                 # WebP アイコンアトラス・背景画像
 │   ├── auth/                   # 認証サービス（現在は成功レスポンスを返すモック）
 │   ├── config/                 # config.json ランタイムローダー
+│   ├── i18n/                   # 動的 i18n ローダー
 │   ├── icon/                   # icon_Sprite コンポーネントと座標マニフェスト
 │   └── login/                  # login_Page ログイン画面コンポーネント
 ├── pkg/
@@ -65,8 +67,8 @@ pnpm run icons
 `scripts/build-icons.mjs` はアーカイブ全体を展開せず必要な SVG のみを読み取り、以下を生成します：
 
 - スタイル/パック別の透過背景 WebP アトラス（各 **≤ 512×512 px**）：
-  - `assets/icons-solid.webp`
-  - `assets/icons-regular.webp`
+  - `internal/assets/icons-solid.webp`
+  - `internal/assets/icons-regular.webp`
 - 座標マニフェスト：`internal/icon/icon_manifest.ts`
 
 画面側では `icon_Sprite` コンポーネントが CSS マスク/クリッピングで該当領域のみを表示し、`currentColor` で自動着色します。

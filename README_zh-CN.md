@@ -16,14 +16,16 @@
 
 ```text
 lzvoxd-frontend/
-├── assets/                     # 生成的透明背景 WebP 图标图集（≤512×512）
 ├── cmd/
 │   ├── App.tsx                 # 根应用组件
 │   ├── index.css               # Tailwind CSS v4 与背景样式
 │   └── main.tsx                # 应用入口
+├── i18n/                       # 多语言翻译 JSON（en, zh-CN, zh-TW, ja-JP）
 ├── internal/
+│   ├── assets/                 # WebP 图标图集与背景图片
 │   ├── auth/                   # 认证服务（当前登录接口仅返回成功）
 │   ├── config/                 # config.json 运行时加载器
+│   ├── i18n/                   # 动态 i18n 加载器
 │   ├── icon/                   # icon_Sprite 组件与图集坐标清单
 │   └── login/                  # login_Page 登录页面组件
 ├── pkg/
@@ -65,8 +67,8 @@ pnpm run icons
 `scripts/build-icons.mjs` 会直接从压缩包读取所需 SVG（不解压全量文件），并输出：
 
 - 按风格/图标包拆分的透明背景 WebP 图集（单张 **≤ 512×512 px**）：
-  - `assets/icons-solid.webp`
-  - `assets/icons-regular.webp`
+  - `internal/assets/icons-solid.webp`
+  - `internal/assets/icons-regular.webp`
 - 坐标清单文件：`internal/icon/icon_manifest.ts`
 
 页面通过 `icon_Sprite` 组件使用 CSS 遮罩/裁切仅渲染大图中的对应图标区域，并跟随 `currentColor` 自动着色。

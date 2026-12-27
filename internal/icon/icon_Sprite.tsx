@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
-import iconsRegularUrl from "@/assets/icons-regular.webp";
-import iconsSolidUrl from "@/assets/icons-solid.webp";
+import iconsRegularUrl from "@/internal/assets/icons-regular.webp";
+import iconsSolidUrl from "@/internal/assets/icons-solid.webp";
 import {
   ICON_MANIFEST,
   type IconPack,

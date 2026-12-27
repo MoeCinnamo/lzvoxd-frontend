@@ -52,8 +52,8 @@ function login_validateForm(
  * Renders the Liquid Glass UI login page using runtime configuration (siteName
  * and apiUrl), dynamically loaded i18n messages, and WebP sprite atlas icons.
  *
- * GlassCard intentionally omits `live` so the static robot wallpaper backdrop
- * is captured once instead of re-rasterizing every frame, preventing input lag.
+ * Inputs are kept uncontrolled via refs with `clearable={false}` so typing
+ * triggers zero React re-renders and zero WebGL2 droplet animations.
  */
 export function login_Page({
   config,
@@ -61,8 +61,8 @@ export function login_Page({
   messages,
   onLocaleChange,
 }: LoginPageProps) {
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
+  const usernameRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
   const [remember, setRemember] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -112,6 +112,8 @@ export function login_Page({
 
   const login_runAction = useCallback(async () => {
     setErrorMessage(null);
+    const username = usernameRef.current?.value ?? "";
+    const password = passwordRef.current?.value ?? "";
     const validationError = login_validateForm(username, password, messages);
     if (validationError) {
       setErrorMessage(validationError);
@@ -128,7 +130,7 @@ export function login_Page({
       throw new Error(result.message);
     }
     setSignedInUser(result.username);
-  }, [config.apiUrl, messages, password, remember, username]);
+  }, [config.apiUrl, messages, remember]);
 
   const login_handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -137,7 +139,8 @@ export function login_Page({
   const login_handleReset = () => {
     setSignedInUser(null);
     setErrorMessage(null);
-    setPassword("");
+    setShowPassword(false);
+    if (passwordRef.current) passwordRef.current.value = "";
     setResetKey((prev) => prev + 1);
   };
 
@@ -195,8 +198,9 @@ export function login_Page({
             </div>
           ) : (
             <form onSubmit={login_handleSubmit} className="space-y-4" noValidate>
-              {/* Username field */}
+              {/* Username field (uncontrolled, no clear droplet) */}
               <GlassInput
+                ref={usernameRef}
                 id="login-username"
                 name="username"
                 type="text"
@@ -204,50 +208,42 @@ export function login_Page({
                 autoComplete="username"
                 aria-label={messages.usernameLabel}
                 placeholder={messages.usernamePlaceholder}
-                value={username}
-                clearLabel={messages.usernameClear}
-                onChange={(e) => {
-                  setUsername(e.target.value);
-                  if (errorMessage) setErrorMessage(null);
-                }}
+                clearable={false}
                 start={userStartIcon}
                 className="w-full"
               />
 
-              {/* Password field */}
-              <GlassInput
-                id="login-password"
-                name="password"
-                type={showPassword ? "text" : "password"}
-                size="lg"
-                autoComplete="current-password"
-                aria-label={messages.passwordLabel}
-                placeholder={messages.passwordPlaceholder}
-                value={password}
-                clearLabel={messages.passwordClear}
-                onChange={(e) => {
-                  setPassword(e.target.value);
-                  if (errorMessage) setErrorMessage(null);
-                }}
-                start={lockStartIcon}
-                end={
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={
-                      showPassword ? messages.hidePassword : messages.showPassword
-                    }
-                    className="flex cursor-pointer items-center justify-center rounded-full p-1 text-white/80 transition-colors hover:text-white"
-                  >
-                    <IconSprite
-                      pack="regular"
-                      name={showPassword ? "eye-slash" : "eye"}
-                      size={16}
-                    />
-                  </button>
-                }
-                className="w-full"
-              />
+              {/* Password field + circular visibility toggle button */}
+              <div className="flex w-full items-center gap-2.5">
+                <GlassInput
+                  ref={passwordRef}
+                  id="login-password"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  size="lg"
+                  autoComplete="current-password"
+                  aria-label={messages.passwordLabel}
+                  placeholder={messages.passwordPlaceholder}
+                  clearable={false}
+                  start={lockStartIcon}
+                  className="min-w-0 flex-1"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={
+                    showPassword ? messages.hidePassword : messages.showPassword
+                  }
+                  aria-pressed={showPassword}
+                  className="flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/25 bg-white/15 text-white/85 shadow-sm backdrop-blur-md transition-colors hover:bg-white/25 hover:text-white active:scale-95"
+                >
+                  <IconSprite
+                    pack="regular"
+                    name={showPassword ? "eye-slash" : "eye"}
+                    size={17}
+                  />
+                </button>
+              </div>
 
               {/* Remember me & language switcher */}
               <div className="flex items-center justify-between pt-1">

@@ -6,7 +6,7 @@ import sharp from "sharp";
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ZIP_PATH = path.join(ROOT_DIR, "fontawesome-7.3.1-chihiro.zip");
-const ASSETS_DIR = path.join(ROOT_DIR, "assets");
+const ASSETS_DIR = path.join(ROOT_DIR, "internal", "assets");
 const MANIFEST_PATH = path.join(ROOT_DIR, "internal", "icon", "icon_manifest.ts");
 
 const ICON_ATLAS_MAX_SIZE = 512;
@@ -162,7 +162,7 @@ async function icons_buildPack(pythonBin, pack, names) {
 
   const stat = fs.statSync(outputPath);
   console.info(
-    `[INFO] Generated assets/icons-${pack}.webp (${width}x${height}px, ${names.length} icons, ${stat.size} bytes)`,
+    `[INFO] Generated internal/assets/icons-${pack}.webp (${width}x${height}px, ${names.length} icons, ${stat.size} bytes)`,
   );
 
   return { width, height, icons };

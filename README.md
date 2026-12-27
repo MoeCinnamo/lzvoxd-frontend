@@ -16,14 +16,16 @@ Frontend web interface for **lzvoxd**, built with **React 19**, **Vite**, **Tail
 
 ```text
 lzvoxd-frontend/
-├── assets/                     # Generated transparent WebP icon atlases (≤512×512)
 ├── cmd/
 │   ├── App.tsx                 # Root app shell
 │   ├── index.css               # Tailwind CSS v4 & ambient backdrop styles
 │   └── main.tsx                # Entrypoint
+├── i18n/                       # Locale JSON files (en, zh-CN, zh-TW, ja-JP)
 ├── internal/
+│   ├── assets/                 # Generated WebP icon atlases & backdrop image
 │   ├── auth/                   # Authentication service (mock success for now)
 │   ├── config/                 # Runtime config.json loader
+│   ├── i18n/                   # Dynamic i18n loader
 │   ├── icon/                   # icon_Sprite component & atlas manifests
 │   └── login/                  # login_Page component
 ├── pkg/
@@ -65,8 +67,8 @@ pnpm run icons
 `scripts/build-icons.mjs` reads only the required SVGs directly from the zip (without extracting the full archive) and produces:
 
 - One transparent WebP atlas per icon pack/style (each **≤ 512×512 px**), e.g.:
-  - `assets/icons-solid.webp`
-  - `assets/icons-regular.webp`
+  - `internal/assets/icons-solid.webp`
+  - `internal/assets/icons-regular.webp`
 - Generated coordinate manifest: `internal/icon/icon_manifest.ts`
 
 Components render icons via `icon_Sprite`, which clips and masks the requested glyph region from its corresponding atlas using `currentColor`.
