@@ -1,0 +1,36 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    margin: 0;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background: #0b1020;
+    color: #f8fafc;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+}
+
+/* Static robot-themed backdrop generated via Nano Banana (lag-free WebGL2 glass snapshot) */
+.login-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background-color: #0b1020;
+  background-image:
+    linear-gradient(135deg, rgba(11, 16, 32, 0.22) 0%, rgba(15, 23, 42, 0.35) 100%),
+    url("@/assets/login-bg.webp");
+  background-size: cover;
+  background-position: left center;
+  background-repeat: no-repeat;
+}
