@@ -5179,8 +5179,10 @@ function createGpuEngine(): GlassEngine {
     }
     const surface = await pending
     preparing.delete(view)
-    if (surface && views.has(view) && !fallback && !terminal) surfaces.set(view, surface)
-    else surface?.dispose()
+    if (surface && views.has(view) && !fallback && !terminal) {
+      surfaces.set(view, surface)
+      view.dirty = true
+    } else surface?.dispose()
     return surface
   }
 
