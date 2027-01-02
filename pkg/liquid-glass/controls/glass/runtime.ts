@@ -1,5 +1,5 @@
 import { HANDED_ON, LIGHT, stepSpring, type Spring } from '../../engine'
-import { liquidGpu_CreateSurface, liquidGpu_Device, type LiquidGpuSurface } from '../../gpu-renderer'
+import { liquidGpu_CreateSurface, liquidGpu_Device, liquidGpu_Mirror, liquidGpu_ReleaseMirror, type LiquidGpuSurface } from '../../gpu-renderer'
 import type { LensState } from './physics'
 import { glassTokens, hexToRgb, type GlassThemeName, type GlassTokens } from './tokens'
 
@@ -413,7 +413,7 @@ function setVec3(u: Vec3, hex: string) {
 /** Canvas px per CSS px. */
 const pixelRatio = () => Math.min(window.devicePixelRatio || 1, 2)
 
-async function createRuntime(first?: GlassViewSpec) {
+async function createRuntime(first?: GlassViewSpec, afterPaint?: (canvas: HTMLCanvasElement) => void) {
   const glCanvas = document.createElement('canvas')
   // Every size it is given later has the browser make its drawing buffer anew, one side at a
   // time. So it is born as large as the control that asked for it, or, for a small one, with
@@ -905,6 +905,7 @@ async function createRuntime(first?: GlassViewSpec) {
         const h = bottom - top
         v.ctx.clearRect(left, top, w, h)
         v.ctx.drawImage(glCanvas, x, glCanvas.height - y - h, w, h, left, top, w, h)
+        afterPaint?.(v.canvas)
       }
     }
     // Where the next part goes on the shared canvas, from its bottom left, and how tall its row is.
@@ -1108,7 +1109,7 @@ async function createRuntime(first?: GlassViewSpec) {
 
 type GlassRuntime = Awaited<ReturnType<typeof createRuntime>>
 
-async function createGpuRuntime(gpu: NonNullable<Awaited<ReturnType<typeof liquidGpu_Device>>>, first?: GlassViewSpec): Promise<GlassRuntime> {
+async function createGpuSimpleRuntime(gpu: NonNullable<Awaited<ReturnType<typeof liquidGpu_Device>>>, first?: GlassViewSpec): Promise<GlassRuntime> {
   type GpuView = {
     canvas: HTMLCanvasElement
     spec: () => GlassViewSpec
@@ -1258,6 +1259,52 @@ async function createGpuRuntime(gpu: NonNullable<Awaited<ReturnType<typeof liqui
           views.delete(view)
           view.surface.dispose()
           view.fallback?.dispose()
+        },
+      }
+    },
+  }
+}
+
+async function createGpuRuntime(gpu: NonNullable<Awaited<ReturnType<typeof liquidGpu_Device>>>, first?: GlassViewSpec): Promise<GlassRuntime> {
+  type Mirror = { surface: LiquidGpuSurface; disposed: boolean }
+  const mirrors = new Map<HTMLCanvasElement, Mirror>()
+  const reference = await createRuntime(first, (canvas) => {
+    const mirror = mirrors.get(canvas)
+    if (!mirror || mirror.disposed) return
+    if (!liquidGpu_Mirror(mirror.surface, canvas)) {
+      mirror.disposed = true
+      liquidGpu_ReleaseMirror(mirror.surface, canvas)
+      mirror.surface.dispose()
+      mirrors.delete(canvas)
+    }
+  }).catch(() => null)
+  if (!reference) return createGpuSimpleRuntime(gpu, first)
+
+  void gpu.device.lost.then(() => {
+    for (const [canvas, mirror] of mirrors) {
+      mirror.disposed = true
+      liquidGpu_ReleaseMirror(mirror.surface, canvas)
+      mirror.surface.dispose()
+    }
+    mirrors.clear()
+  })
+
+  return {
+    async createView(canvas, spec, onGone) {
+      const surface = await liquidGpu_CreateSurface(canvas, gpu)
+      if (!surface) return reference.createView(canvas, spec, onGone)
+
+      const mirror: Mirror = { surface, disposed: false }
+      mirrors.set(canvas, mirror)
+      const handle = await reference.createView(canvas, spec, onGone)
+      return {
+        invalidate: () => handle.invalidate(),
+        dispose: () => {
+          mirror.disposed = true
+          mirrors.delete(canvas)
+          liquidGpu_ReleaseMirror(surface, canvas)
+          surface.dispose()
+          handle.dispose()
         },
       }
     },

@@ -1,6 +1,6 @@
 import { drawDom } from './dom-snapshot'
 import { clamp, getGlassEngine, surfaceColorOf } from './engine'
-import { liquidGpu_CreateSurface, liquidGpu_Device, liquidGpu_State, type LiquidGpuSurface } from './gpu-renderer'
+import { liquidGpu_CreateSurface, liquidGpu_Device, liquidGpu_Mirror, liquidGpu_ReleaseMirror, liquidGpu_State, type LiquidGpuDevice, type LiquidGpuSurface } from './gpu-renderer'
 
 /**
  * The lean and the ripple. `span` is the length the field is measured by, in CSS px (glimm: the
@@ -342,7 +342,6 @@ function drawFirst({ gl, tex }: Field) {
  */
 export function warmGather(): () => void {
   const gpu = liquidGpu_State()
-  if (gpu.state === 'ready') return () => {}
   if (gpu.state === 'idle' || gpu.state === 'pending') {
     void liquidGpu_Device()
     return () => {}
@@ -475,6 +474,7 @@ function play(
   fixed?: () => boolean,
   /** Nothing is played: the picture is made for the lean that will begin here (see `ahead`). Called once if something was missing from it (an icon drawn for the first time) and has loaded since. */
   warm?: () => void,
+  gpu?: LiquidGpuDevice,
 ): { end: () => void; canvas: HTMLCanvasElement } | null {
   if (!canGather()) return null
   const engine = getGlassEngine()
@@ -603,6 +603,7 @@ function play(
   // a thirtieth of a second): what arrives is timed by CSS, and the two keep step on a slow frame.
   const began = performance.now()
   let ended = false
+  let mirrored: LiquidGpuSurface | null = null
   let release = () => {}
   const end = () => {
     if (ended) return
@@ -610,6 +611,11 @@ function play(
     release()
     removeEventListener('scroll', scrolled, { capture: true })
     removeEventListener('resize', end)
+    if (mirrored) {
+      liquidGpu_ReleaseMirror(mirrored, canvas)
+      mirrored.dispose()
+      mirrored = null
+    }
     canvas.remove()
     if (running === run) running = null
     if (!warm) letGo()
@@ -620,6 +626,14 @@ function play(
   }
   const run: Run = { end, gather: from }
   running = run
+  const mirror = () => {
+    if (!mirrored) return
+    if (!liquidGpu_Mirror(mirrored, canvas)) {
+      liquidGpu_ReleaseMirror(mirrored, canvas)
+      mirrored.dispose()
+      mirrored = null
+    }
+  }
   /** The canvas is clear: nothing has been drawn into it since it was cleared. */
   let blank = true
 
@@ -650,6 +664,7 @@ function play(
         blank = true
         gl.clearColor(0, 0, 0, 0)
         gl.clear(gl.COLOR_BUFFER_BIT)
+        mirror()
       }
       return true
     }
@@ -672,6 +687,7 @@ function play(
     }
     gl.drawArrays(gl.TRIANGLES, 0, 3)
     if (part) gl.disable(gl.SCISSOR_TEST)
+    mirror()
     return true
   }
   // The picture is of the page where it was: a scroll or a new size ends it.
@@ -680,6 +696,17 @@ function play(
   gl.clearColor(0, 0, 0, 0)
   gl.clear(gl.COLOR_BUFFER_BIT)
   document.body.appendChild(canvas)
+  if (gpu) {
+    void liquidGpu_CreateSurface(canvas, gpu).then((surface) => {
+      if (!surface) return
+      if (ended) return surface.dispose()
+      mirrored = surface
+      mirror()
+    }).catch((error) => {
+      const message = error instanceof Error ? error.message : String(error)
+      console.warn(`[WARN] WebGPU gather mirror failed (${message})`)
+    })
+  }
   release = engine.drive(step)
   return { end, canvas }
 }
@@ -709,74 +736,6 @@ function gather_cssFallback(point: { x: number; y: number }): () => void {
   }
 }
 
-function gather_gpu(point: { x: number; y: number }, options: GatherOptions, gpu: NonNullable<ReturnType<typeof liquidGpu_State>['device']>): () => void {
-  const target = document.createElement('canvas')
-  target.setAttribute('aria-hidden', 'true')
-  target.setAttribute('data-glass-skip', '')
-  target.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;z-index:2147482998;pointer-events:none'
-  document.body.appendChild(target)
-  const snapshot = document.createElement('canvas')
-  const dpr = Math.min(2, devicePixelRatio || 1)
-  snapshot.width = Math.max(1, Math.round(innerWidth * dpr))
-  snapshot.height = Math.max(1, Math.round(innerHeight * dpr))
-  const context = snapshot.getContext('2d')
-  if (context) {
-    context.setTransform(dpr, 0, 0, dpr, 0, 0)
-    context.fillStyle = surfaceColorOf(document.body)
-    context.fillRect(0, 0, innerWidth, innerHeight)
-    const skip = (element: Element) => element.hasAttribute('data-glass-skip') || !!options.skip?.(element)
-    drawDom(context, document.body, { origin: { left: 0, top: 0 }, region: { left: 0, top: 0, right: innerWidth, bottom: innerHeight }, skip })
-  }
-  let surface: LiquidGpuSurface | null = null
-  let frame = 0
-  let ended = false
-  const began = performance.now()
-  const stop = () => {
-    ended = true
-    if (frame) cancelAnimationFrame(frame)
-    surface?.dispose()
-    target.remove()
-  }
-  void liquidGpu_CreateSurface(target, gpu).then((made) => {
-    if (!made) {
-      stop()
-      gather_cssFallback(point)
-      return
-    }
-    if (ended) return made.dispose()
-    surface = made
-    const tick = (now: number) => {
-      if (ended || document.hidden) return stop()
-      const elapsed = now - began
-      const progress = clamp(elapsed / (GATHER.in + GATHER.run))
-      const rendered = surface?.render({
-        mode: 'gather',
-        width: innerWidth,
-        height: innerHeight,
-        center: point,
-        progress,
-        blur: options.haze ?? GATHER.haze,
-        tint: [0.7, 0.82, 1],
-        source: context ? snapshot : undefined,
-      })
-      if (!rendered) {
-        stop()
-        gather_cssFallback(point)
-        return
-      }
-      if (progress >= 1) stop()
-      else frame = requestAnimationFrame(tick)
-    }
-    frame = requestAnimationFrame(tick)
-  }, (error) => {
-    const message = error instanceof Error ? error.message : String(error)
-    console.warn(`[WARN] WebGPU gather setup failed (${message})`)
-    stop()
-    gather_cssFallback(point)
-  })
-  return stop
-}
-
 /** Whether a visible CSS/JS gather can play here and now. */
 export function canGather() {
   if (typeof window === 'undefined' || document.hidden) return false
@@ -792,7 +751,6 @@ export function canGather() {
 export function gatherPage(point: { x: number; y: number }, options: GatherOptions = {}): (() => void) | null {
   if (!canGather()) return null
   const gpuState = liquidGpu_State()
-  if (gpuState.state === 'ready' && gpuState.device) return gather_gpu(point, options, gpuState.device)
   if (gpuState.state === 'idle' || gpuState.state === 'pending') {
     void liquidGpu_Device()
     return gather_cssFallback(point)
@@ -815,7 +773,7 @@ export function gatherPage(point: { x: number; y: number }, options: GatherOptio
     const front = (GATHER.peek + (1 - GATHER.peek) * (1 - (1 - k) ** 2.4)) * reach
     const ring = (1 - k) ** 1.2 * ease(clamp(since / GATHER.ramp)) * ease(clamp(since / GATHER.ringIn))
     return { gather, haze: gather, front, ring }
-  })
+  }, undefined, undefined, gpuState.state === 'ready' ? gpuState.device ?? undefined : undefined)
   return run?.end ?? gather_cssFallback(point)
 }
 
@@ -832,7 +790,7 @@ export const leanCompiled = (): boolean => {
 
 /** The lean's program draws for the first time, ahead of the first lean (see `whileIdle`): for a calm moment. */
 export function primeLean() {
-  if (liquidGpu_State().state === 'failed' && field && !running) drawFirst(field)
+  if (liquidGpu_State().state !== 'pending' && field && !running) drawFirst(field)
 }
 
 /**
@@ -846,8 +804,8 @@ export function primeLean() {
  */
 export function warmLean(point: { x: number; y: number }, options: GatherOptions = {}, missing: () => void = () => {}): void {
   const gpu = liquidGpu_State()
-  if (gpu.state !== 'failed') {
-    if (gpu.state !== 'ready') void liquidGpu_Device()
+  if (gpu.state === 'idle' || gpu.state === 'pending') {
+    void liquidGpu_Device()
     return
   }
   if (running) return
@@ -909,107 +867,6 @@ function lean_css(point: { x: number; y: number }): PageLean {
   }
 }
 
-function lean_gpu(point: { x: number; y: number }, options: GatherOptions, gpu: NonNullable<ReturnType<typeof liquidGpu_State>['device']>): PageLean {
-  const canvas = document.createElement('canvas')
-  canvas.setAttribute('aria-hidden', 'true')
-  canvas.setAttribute('data-glass-skip', '')
-  canvas.setAttribute('data-glass-gather', '')
-  canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;z-index:2147482999;pointer-events:none'
-  document.body.appendChild(canvas)
-  const snapshot = document.createElement('canvas')
-  const dpr = Math.min(2, devicePixelRatio || 1)
-  snapshot.width = Math.max(1, Math.round(innerWidth * dpr))
-  snapshot.height = Math.max(1, Math.round(innerHeight * dpr))
-  const context = snapshot.getContext('2d')
-  if (context) {
-    context.setTransform(dpr, 0, 0, dpr, 0, 0)
-    context.fillStyle = surfaceColorOf(document.body)
-    context.fillRect(0, 0, innerWidth, innerHeight)
-    drawDom(context, document.body, {
-      origin: { left: 0, top: 0 },
-      region: { left: 0, top: 0, right: innerWidth, bottom: innerHeight },
-      skip: (element) => element.hasAttribute('data-glass-skip') || !!options.skip?.(element),
-    })
-  }
-  let surface: LiquidGpuSurface | null = null
-  let gather = 0
-  let haze = 0
-  let along = 0
-  let strength = 0
-  let dead = false
-  let fallback: PageLean | null = null
-  const useCss = () => {
-    if (dead || fallback) return
-    surface?.dispose()
-    surface = null
-    canvas.remove()
-    fallback = lean_css(point)
-    fallback.lean(gather, haze)
-    fallback.ripple(along, strength)
-  }
-  const paint = () => {
-    if (dead) return
-    if (fallback) {
-      fallback.lean(gather, haze)
-      fallback.ripple(along, strength)
-      return
-    }
-    if (!surface) return
-    const rendered = surface.render({
-      mode: 'gather',
-      width: innerWidth,
-      height: innerHeight,
-      center: point,
-      progress: Math.max(clamp(gather / 2), clamp(along)),
-      strength: Math.max(clamp(strength), 0.15),
-      blur: haze * GATHER.haze,
-      tint: [0.7, 0.82, 1],
-      source: context ? snapshot : undefined,
-    })
-    if (!rendered) useCss()
-  }
-  void liquidGpu_CreateSurface(canvas, gpu).then((made) => {
-    if (dead) return made?.dispose()
-    if (!made) return useCss()
-    surface = made
-    paint()
-  }, (error) => {
-    const message = error instanceof Error ? error.message : String(error)
-    console.warn(`[WARN] WebGPU lean setup failed (${message})`)
-    useCss()
-  })
-  const end = () => {
-    if (dead) return
-    dead = true
-    surface?.dispose()
-    fallback?.end()
-    canvas.remove()
-    removeEventListener('scroll', end, true)
-    removeEventListener('resize', end)
-  }
-  addEventListener('scroll', end, { capture: true, passive: true })
-  addEventListener('resize', end, { passive: true })
-  return {
-    get canvas() {
-      return fallback?.canvas ?? surface?.canvas ?? canvas
-    },
-    lean(value, soft = value) {
-      gather = value
-      haze = soft
-      paint()
-    },
-    ripple(value, amount) {
-      along = value
-      strength = amount
-      paint()
-    },
-    still() {
-      fallback?.still()
-    },
-    end,
-  }
-}
-
 /**
  * The lean alone, for as long as its caller says and as far: for a page that waits on something
  * it was asked for, where the caller keeps the time (on the engine's frame, as this draws there).
@@ -1018,7 +875,6 @@ function lean_gpu(point: { x: number; y: number }, options: GatherOptions, gpu: 
  */
 export function leanPage(point: { x: number; y: number }, options: GatherOptions = {}): PageLean | null {
   const gpu = liquidGpu_State()
-  if (gpu.state === 'ready' && gpu.device) return lean_gpu(point, options, gpu.device)
   if (gpu.state === 'idle' || gpu.state === 'pending') {
     void liquidGpu_Device()
     return lean_css(point)
@@ -1033,6 +889,8 @@ export function leanPage(point: { x: number; y: number }, options: GatherOptions
     options,
     (_t, _from, reach) => ({ gather, haze, front: front * reach, ring }),
     () => fixed,
+    undefined,
+    gpu.state === 'ready' ? gpu.device ?? undefined : undefined,
   )
   if (!run) return lean_css(point)
   return {
