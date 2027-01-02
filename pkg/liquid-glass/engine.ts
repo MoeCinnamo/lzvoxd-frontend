@@ -1,3 +1,5 @@
+import { liquidGpu_CreateSurface, liquidGpu_Device, type LiquidGpuSurface } from './gpu-renderer'
+
 export type Rgb = [number, number, number]
 export type Rgba = [number, number, number, number]
 
@@ -5129,6 +5131,213 @@ function createEngine(): GlassEngine | null {
   }
 }
 
+function createGpuEngine(): GlassEngine {
+  const views = new Set<GlassView>()
+  const surfaces = new Map<GlassView, LiquidGpuSurface>()
+  const preparing = new Map<GlassView, Promise<LiquidGpuSurface | null>>()
+  const pictures = new Map<GlassView, { back: HTMLCanvasElement; front: HTMLCanvasElement; backCtx: CanvasRenderingContext2D; frontCtx: CanvasRenderingContext2D }>()
+  const drivers = new Set<(dt: number) => boolean>()
+  const lights = new Map<GlassView, number>()
+  let fallback: GlassEngine | null = null
+  let terminal = false
+  let raf = 0
+  let last = 0
+
+  const colour = (css: string): Rgba => {
+    const canvas = document.createElement('canvas')
+    const context = canvas.getContext('2d', { willReadFrequently: true })
+    if (!context) return [0, 0, 0, 1]
+    context.fillStyle = css
+    context.fillRect(0, 0, 1, 1)
+    const pixel = context.getImageData(0, 0, 1, 1).data
+    return [pixel[0] / 255, pixel[1] / 255, pixel[2] / 255, pixel[3] / 255]
+  }
+
+  const activateWebGL = () => {
+    if (fallback || terminal) return
+    const made = createEngine()
+    if (!made) {
+      terminal = true
+      for (const view of views) view.lost()
+      return
+    }
+    for (const surface of surfaces.values()) surface.dispose()
+    surfaces.clear()
+    fallback = made
+    for (const view of views) made.add(view)
+    for (const step of drivers) made.drive(step)
+    for (const [view, until] of lights) if (until > performance.now()) made.light(view)
+  }
+
+  const prepare = async (view: GlassView, gpu: NonNullable<Awaited<ReturnType<typeof liquidGpu_Device>>>) => {
+    const existing = surfaces.get(view)
+    if (existing) return existing
+    let pending = preparing.get(view)
+    if (!pending) {
+      pending = liquidGpu_CreateSurface(view.canvas, gpu)
+      preparing.set(view, pending)
+    }
+    const surface = await pending
+    preparing.delete(view)
+    if (surface && views.has(view) && !fallback && !terminal) surfaces.set(view, surface)
+    else surface?.dispose()
+    return surface
+  }
+
+  const draw = (view: GlassView, refresh: boolean) => {
+    const surface = surfaces.get(view)
+    if (!surface) return false
+    const lens = view.lens(refresh)
+    if (!lens || lens.width < 2 || lens.height < 2) {
+      surface.canvas.style.opacity = '0'
+      view.lost()
+      return false
+    }
+    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+    view.canvas.style.left = `${lens.left}px`
+    view.canvas.style.top = `${lens.top}px`
+    view.canvas.style.width = `${lens.width}px`
+    view.canvas.style.height = `${lens.height}px`
+    const width = Math.max(2, Math.round(lens.width * dpr))
+    const height = Math.max(2, Math.round(lens.height * dpr))
+    if (view.canvas.width !== width) view.canvas.width = width
+    if (view.canvas.height !== height) view.canvas.height = height
+
+    let source: HTMLCanvasElement | undefined
+    if (lens.refraction) {
+      let picture = pictures.get(view)
+      if (!picture) {
+        const back = document.createElement('canvas')
+        const front = document.createElement('canvas')
+        const backCtx = back.getContext('2d')
+        const frontCtx = front.getContext('2d')
+        if (backCtx && frontCtx) {
+          picture = { back, front, backCtx, frontCtx }
+          pictures.set(view, picture)
+        }
+      }
+      if (picture) {
+        if (picture.back.width !== width || picture.back.height !== height) {
+          picture.back.width = picture.front.width = width
+          picture.back.height = picture.front.height = height
+        }
+        picture.backCtx.setTransform(dpr, 0, 0, dpr, 0, 0)
+        picture.frontCtx.setTransform(dpr, 0, 0, dpr, 0, 0)
+        picture.backCtx.clearRect(0, 0, lens.width, lens.height)
+        picture.frontCtx.clearRect(0, 0, lens.width, lens.height)
+        lens.refraction.paint(picture.backCtx, picture.frontCtx)
+        picture.backCtx.drawImage(picture.front, 0, 0, width, height, 0, 0, lens.width, lens.height)
+        source = picture.back
+      }
+    }
+    const painted = surface.render({
+      mode: 'glass',
+      width: lens.width,
+      height: lens.height,
+      center: { x: lens.cx, y: lens.cy },
+      half: { x: lens.hx, y: lens.hy },
+      radius: lens.radius,
+      strength: lens.strength,
+      tint: lens.color,
+      blur: lens.refraction?.blur,
+      source,
+      rect: { left: lens.left, top: lens.top, width: lens.width, height: lens.height },
+    })
+    if (!painted) {
+      activateWebGL()
+      return false
+    }
+    surface.canvas.style.opacity = '1'
+    view.drawn?.()
+    return true
+  }
+
+  const tick = (now: number) => {
+    raf = 0
+    if (fallback) return
+    const dt = last ? Math.min((now - last) / 1000, 1 / 30) : 1 / 60
+    last = now
+    let moving = false
+    for (const step of [...drivers]) if (!step(dt)) drivers.delete(step); else moving = true
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+    for (const view of views) {
+      const animating = view.step(dt, reduced)
+      if (animating) moving = true
+      if (!view.visible || (!view.dirty && !animating)) continue
+      const refresh = view.dirty
+      view.dirty = false
+      draw(view, refresh)
+      const lightUntil = lights.get(view) ?? 0
+      if (lightUntil > now) moving = true
+      else lights.delete(view)
+    }
+    if (moving) raf = requestAnimationFrame(tick)
+    else last = 0
+  }
+
+  const wake = () => {
+    if (fallback) return fallback.wake()
+    if (!raf) raf = requestAnimationFrame(tick)
+  }
+
+  void liquidGpu_Device().then(async (gpu) => {
+    if (!gpu) {
+      const idle = () => activateWebGL()
+      if (typeof requestIdleCallback === 'function') requestIdleCallback(idle, { timeout: 1200 })
+      else window.setTimeout(idle, 0)
+      return
+    }
+    const made = await Promise.all([...views].map(async (view) => [view, await prepare(view, gpu)] as const))
+    if (made.some(([, surface]) => !surface)) {
+      activateWebGL()
+      return
+    }
+    wake()
+    void gpu.device.lost.then(() => activateWebGL())
+  })
+
+  return {
+    prepare: () => {},
+    add: (view) => {
+      views.add(view)
+      view.dirty = true
+      if (fallback) fallback.add(view)
+      else void liquidGpu_Device().then(async (gpu) => {
+        if (!gpu || fallback || surfaces.has(view) || !views.has(view)) return
+        const surface = await prepare(view, gpu)
+        if (!surface) return activateWebGL()
+        wake()
+      })
+      wake()
+    },
+    remove: (view) => {
+      views.delete(view)
+      surfaces.get(view)?.dispose()
+      surfaces.delete(view)
+      pictures.delete(view)
+      lights.delete(view)
+      fallback?.remove(view)
+    },
+    wake,
+    drive: (step) => {
+      drivers.add(step)
+      if (fallback) return fallback.drive(step)
+      wake()
+      return () => {
+        drivers.delete(step)
+      }
+    },
+    light: (view, how) => {
+      lights.set(view, performance.now() + (how?.brief ? 180 : 420))
+      fallback?.light(view, how)
+      wake()
+    },
+    lit: (view) => (lights.get(view) ?? 0) > performance.now() || !!fallback?.lit(view),
+    awaits: (host) => [...views].some((view) => view.visible && view.canvas.parentElement === host && !surfaces.has(view)) || !!fallback?.awaits(host),
+    resolveColor: colour,
+  }
+}
+
 let engine: GlassEngine | null | undefined
 
 /** Glass that was announced before there was an engine. */
@@ -5162,9 +5371,9 @@ export const settled = (canvas: HTMLCanvasElement) => {
   return canvas
 }
 
-/** The shared engine (created on first use, client only). `null` = no WebGL2: use the CSS look. */
+/** The shared engine (created on first use, client only). `null` = no WebGPU or WebGL2: use the CSS look. */
 export function getGlassEngine(): GlassEngine | null {
   if (typeof window === 'undefined') return null
-  if (engine === undefined) engine = createEngine()
+  if (engine === undefined) engine = typeof navigator !== 'undefined' && 'gpu' in navigator ? createGpuEngine() : createEngine()
   return engine
 }

@@ -1,5 +1,6 @@
 import { drawDom } from './dom-snapshot'
 import { clamp, getGlassEngine, surfaceColorOf } from './engine'
+import { liquidGpu_CreateSurface, liquidGpu_Device, liquidGpu_State, type LiquidGpuSurface } from './gpu-renderer'
 import { GATHER, REST, holdLean, leanCompiled, leanPage, primeLean, warmLean, whileIdle, type PageLean } from './glass-gather'
 import { COVER_ZONE, defaultStyle, duration, lightStyle, makeParticles, newFront, particleAt, rimLumps, waveFront, type Palette, type Rect, type RGB, type WaveStyle, type WaveType } from './glass-wave-model'
 import { WaveRenderer, type DotBuffer } from './glass-wave-renderer'
@@ -1122,6 +1123,124 @@ export type SweepOptions = {
   change: () => unknown
 }
 
+function sweep_cssFallback(options: SweepOptions, S: typeof SWEEP, from: SweepFrom): boolean {
+  if (!canSweep() || playing) return false
+  playing = true
+  bringCss()
+  const overlay = document.createElement('div')
+  overlay.setAttribute('aria-hidden', 'true')
+  overlay.setAttribute('data-glass-sweep-fallback', '')
+  overlay.setAttribute('data-glass-skip', '')
+  const horizontal = from === 'left' || from === 'right'
+  const origin = from === 'center' ? `${options.at.x}px ${options.at.y}px` : from
+  overlay.style.cssText = `position:fixed;inset:-30%;z-index:2147483000;pointer-events:none;opacity:0;filter:blur(7px);transform-origin:${origin};background:linear-gradient(${horizontal ? '90deg' : '180deg'},transparent 35%,rgba(81,142,255,.18) 43%,rgba(255,255,255,.72) 49%,rgba(97,202,255,.42) 53%,rgba(82,115,255,.18) 59%,transparent 67%)`
+  document.body.appendChild(overlay)
+  let animation: Animation | null = null
+  const finish = () => {
+    animation?.cancel()
+    overlay.remove()
+    playing = false
+  }
+  void options.work.then(async () => {
+    try {
+      if (S.beat > 0) await wait(S.beat)
+      animation = overlay.animate(
+        [{ opacity: 0, transform: 'scale(.25)' }, { opacity: 1, transform: 'scale(1.8)', offset: 0.42 }, { opacity: 0, transform: 'scale(3.4)' }],
+        { duration: S.run, easing: 'cubic-bezier(.18,.72,.2,1)', fill: 'both' },
+      )
+      const transition = document.startViewTransition(() => options.change())
+      await Promise.all([animation.finished.catch(() => {}), transition.finished.catch(() => {})])
+    } catch (error) {
+      console.warn(`[WARN] CSS sweep transition failed (${error instanceof Error ? error.message : String(error)})`)
+      await options.change()
+      await animation?.finished.catch(() => {})
+    } finally {
+      finish()
+    }
+  }, finish)
+  return true
+}
+
+function sweep_gpu(options: SweepOptions, S: typeof SWEEP, from: SweepFrom, gpu: NonNullable<ReturnType<typeof liquidGpu_State>['device']>): boolean {
+  if (!canSweep() || playing) return false
+  playing = true
+  bringCss()
+  const target = document.createElement('canvas')
+  target.setAttribute('aria-hidden', 'true')
+  target.setAttribute('data-glass-skip', '')
+  target.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;z-index:2147483000;pointer-events:none'
+  document.body.appendChild(target)
+  let surface: LiquidGpuSurface | null = null
+  let frame = 0
+  let ended = false
+  let changed = false
+  let start = 0
+  const stop = () => {
+    if (ended) return
+    ended = true
+    if (frame) cancelAnimationFrame(frame)
+    surface?.dispose()
+    target.remove()
+    document.documentElement.removeAttribute('data-sweep')
+    options.keep?.removeAttribute('data-sweep-kept')
+    playing = false
+  }
+  const mode = S.look === 'wave' ? 'wave' : 'sweep'
+  const direction = from === 'left' ? { x: 1, y: 0 } : from === 'right' ? { x: -1, y: 0 } : from === 'bottom' ? { x: 0, y: -1 } : { x: 0, y: 1 }
+  const center = from === 'center' ? options.at : from === 'left' ? { x: 0, y: innerHeight / 2 } : from === 'right' ? { x: innerWidth, y: innerHeight / 2 } : from === 'bottom' ? { x: innerWidth / 2, y: innerHeight } : { x: innerWidth / 2, y: 0 }
+  const tick = (now: number) => {
+    if (ended || document.hidden) return stop()
+    const progress = clamp((now - start) / Math.max(1, S.run))
+    const color: [number, number, number] = options.colors?.[0] ? [...rgb(options.colors[0])] as [number, number, number] : [0.42, 0.68, 1]
+    if (!surface?.render({ mode, width: innerWidth, height: innerHeight, center, direction, progress, radius: Math.max(12, innerHeight / Math.sqrt(S.tight)), strength: S.alpha, tint: color })) {
+      if (surface) {
+        surface.dispose()
+        surface = null
+      }
+      const fallback = document.createElement('div')
+      fallback.setAttribute('aria-hidden', 'true')
+      fallback.style.cssText = 'position:fixed;inset:-30%;z-index:2147483001;pointer-events:none;filter:blur(7px);background:linear-gradient(180deg,transparent 35%,rgba(81,142,255,.2) 45%,rgba(255,255,255,.75) 50%,rgba(97,202,255,.35) 56%,transparent 67%)'
+      document.body.appendChild(fallback)
+      fallback.animate([{ opacity: 0 }, { opacity: 0.9, offset: 0.3 }, { opacity: 0 }], { duration: Math.max(150, S.run * (1 - progress)), fill: 'both' }).finished.finally(() => fallback.remove())
+      return stop()
+    }
+    if (progress >= 1) return stop()
+    frame = requestAnimationFrame(tick)
+  }
+  const transition = async () => {
+    if (ended || changed) return
+    changed = true
+    document.documentElement.setAttribute('data-sweep', '')
+    if (options.keep) options.keep.setAttribute('data-sweep-kept', '')
+    try {
+      const view = document.startViewTransition(() => options.change())
+      await view.ready.catch(() => {})
+    } catch (error) {
+      console.warn(`[WARN] WebGPU sweep transition failed (${error instanceof Error ? error.message : String(error)})`)
+      await options.change()
+    }
+    if (!ended) {
+      start = performance.now()
+      frame = requestAnimationFrame(tick)
+    }
+  }
+  void liquidGpu_CreateSurface(target, gpu).then((made) => {
+    if (ended) return made?.dispose()
+    if (!made) {
+      stop()
+      sweep_cssFallback(options, S, from)
+      return
+    }
+    surface = made
+    surface.canvas.setAttribute('data-sweep-band', '')
+    void options.work.then(() => {
+      if (S.beat > 0) return wait(S.beat)
+      return undefined
+    }).then(transition, stop)
+  })
+  return true
+}
+
 /**
  * Turns the page behind a band. `false` when nothing plays (reduced motion, no WebGL, no view
  * transitions, a hidden page, or a sweep already on the screen): `change` is not called then.
@@ -1131,6 +1250,12 @@ export function sweepPage({ at: point, keep, under = keep, span, above, tune, wo
   const S = { ...SWEEP, ...tune }
   const from = own.from ?? S.from
   const given = own.colors !== undefined ? own.colors : S.colors
+  const gpuState = liquidGpu_State()
+  if (gpuState.state === 'ready' && gpuState.device) return sweep_gpu({ at: point, keep, under, span, above, tune, work, change, ...own }, S, from, gpuState.device)
+  if (gpuState.state === 'idle' || gpuState.state === 'pending') {
+    void liquidGpu_Device()
+    return sweep_cssFallback({ at: point, keep, under, span, above, tune, work, change, ...own }, S, from)
+  }
   // A slide may have the page leaning already: that lean is this sweep's from here on.
   const taken = pulled
   pulled = null
@@ -1143,7 +1268,7 @@ export function sweepPage({ at: point, keep, under = keep, span, above, tune, wo
   const b = engine && bandOf()
   if (!engine || !b) {
     taken?.lean.end()
-    return false
+    return sweep_cssFallback({ at: point, keep, under, span, above, tune, work, change, ...own }, S, from)
   }
   playing = true
   // What was pressed takes no second press until the turn is over. (It gets the focus back if it had it.)
@@ -1549,6 +1674,12 @@ export function sweepFrom(pressed: Element, from: SweepFrom = SWEEP.from): Pick<
  */
 export function warmSweep(control?: Element, from: SweepFrom = SWEEP.from): () => void {
   if (typeof window === 'undefined') return () => {}
+  const gpu = liquidGpu_State()
+  if (gpu.state === 'ready') return () => {}
+  if (gpu.state === 'idle' || gpu.state === 'pending') {
+    void liquidGpu_Device()
+    return () => {}
+  }
   let stop = () => {}
   let stopped = false
   /** The first picture may lack the page's icons, which it is the first to ask for: it is made once more when they are there. */
