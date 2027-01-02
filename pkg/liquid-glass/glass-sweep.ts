@@ -1,6 +1,6 @@
 import { drawDom } from './dom-snapshot'
 import { clamp, getGlassEngine, surfaceColorOf } from './engine'
-import { liquidGpu_CreateSurface, liquidGpu_Device, liquidGpu_State, type LiquidGpuSurface } from './gpu-renderer'
+import { liquidGpu_CreateSurface, liquidGpu_Device, liquidGpu_Mirror, liquidGpu_ReleaseMirror, liquidGpu_State, type LiquidGpuDevice, type LiquidGpuSurface } from './gpu-renderer'
 import { GATHER, REST, holdLean, leanCompiled, leanPage, primeLean, warmLean, whileIdle, type PageLean } from './glass-gather'
 import { COVER_ZONE, defaultStyle, duration, lightStyle, makeParticles, newFront, particleAt, rimLumps, waveFront, type Palette, type Rect, type RGB, type WaveStyle, type WaveType } from './glass-wave-model'
 import { WaveRenderer, type DotBuffer } from './glass-wave-renderer'
@@ -609,10 +609,11 @@ type WaveTurn = Pick<SweepOptions, 'keep' | 'under' | 'span' | 'above' | 'work' 
   taken: Pulled | null
   engine: NonNullable<ReturnType<typeof getGlassEngine>>
   w: Wave
+  gpu?: LiquidGpuDevice
 }
 
 /** The page turns behind the wave: the lean and the blow are the band's own, to the number; what crosses the screen after them is the wave. */
-function turnBehindWave({ point, keep, under, span, above, work, change, S, from, colors, taken, engine, w }: WaveTurn) {
+function turnBehindWave({ point, keep, under, span, above, work, change, S, from, colors, taken, engine, w, gpu }: WaveTurn) {
   playing = true
   // What was pressed takes no second press until the page has turned. (It gets the focus back if it had it.)
   const pressed = keep instanceof HTMLElement ? keep : null
@@ -624,6 +625,7 @@ function turnBehindWave({ point, keep, under, span, above, work, change, S, from
     if (focused?.isConnected && document.activeElement === document.body) focused.focus({ preventScroll: true })
   }
   const { canvas, renderer, pictures } = w
+  let mirrored: ReturnType<typeof mirrorCanvas> | null = null
   const root = document.documentElement
   const W = innerWidth
   const H = innerHeight
@@ -812,6 +814,7 @@ function turnBehindWave({ point, keep, under, span, above, work, change, S, from
     canvas.style.transform = flipX || flipY ? `scale(${flipX ? -1 : 1}, ${flipY ? -1 : 1})` : ''
     renderer.clear()
     document.body.appendChild(canvas)
+    if (gpu && !mirrored) mirrored = mirrorCanvas(canvas, gpu)
     unname(unnamed)
     root.setAttribute('data-sweep', '')
     // What a ring comes out from under is a layer of its own, over the wave.
@@ -862,6 +865,7 @@ function turnBehindWave({ point, keep, under, span, above, work, change, S, from
     transition?.skipTransition()
     uncut()
     if (!renderer.lost) renderer.clear()
+    mirrored?.dispose()
     canvas.remove()
     playing = false
     letGo()
@@ -952,6 +956,7 @@ function turnBehindWave({ point, keep, under, span, above, work, change, S, from
       renderer.setSize(vw, vh)
       renderer.setBlur(style.blur)
       renderer.render(front, style, rimLumps(p * total, vw, vh, 0, style.rimPulse), dots, { floor: 0, gain: 1, round: true, same: !two, light, release: two ? release : 0 })
+      mirrored?.draw()
     }
     now = { gather, haze }
     lean?.lean(gather, haze)
@@ -971,6 +976,35 @@ const rgb = (hex: string) => {
   return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255] as const
 }
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
+
+function mirrorCanvas(source: HTMLCanvasElement, gpu: LiquidGpuDevice) {
+  let surface: LiquidGpuSurface | null = null
+  let disposed = false
+  const draw = () => {
+    if (!surface) return
+    if (!liquidGpu_Mirror(surface, source)) {
+      liquidGpu_ReleaseMirror(surface, source)
+      surface.dispose()
+      surface = null
+    }
+  }
+  void liquidGpu_CreateSurface(source, gpu).then((made) => {
+    if (!made) return
+    if (disposed) return made.dispose()
+    surface = made
+    draw()
+  })
+  return {
+    draw,
+    dispose() {
+      disposed = true
+      if (!surface) return
+      liquidGpu_ReleaseMirror(surface, source)
+      surface.dispose()
+      surface = null
+    },
+  }
+}
 
 /** A press that ended the transition landed on its pictures: it is handed on to what was under it. */
 function handOn(press: PointerEvent) {
@@ -1251,7 +1285,6 @@ export function sweepPage({ at: point, keep, under = keep, span, above, tune, wo
   const from = own.from ?? S.from
   const given = own.colors !== undefined ? own.colors : S.colors
   const gpuState = liquidGpu_State()
-  if (gpuState.state === 'ready' && gpuState.device) return sweep_gpu({ at: point, keep, under, span, above, tune, work, change, ...own }, S, from, gpuState.device)
   if (gpuState.state === 'idle' || gpuState.state === 'pending') {
     void liquidGpu_Device()
     return sweep_cssFallback({ at: point, keep, under, span, above, tune, work, change, ...own }, S, from)
@@ -1262,12 +1295,15 @@ export function sweepPage({ at: point, keep, under = keep, span, above, tune, wo
   const engine = canSweep() && !playing ? getGlassEngine() : null
   // The wave, where it can be drawn (WebGL2); the band where it cannot.
   const w = engine && S.look === 'wave' ? waveOf() : null
-  if (engine && w) return turnBehindWave({ point, keep, under, span, above, work, change, S, from, colors: given?.length ? given : null, taken, engine, w })
+  if (engine && w) return turnBehindWave({ point, keep, under, span, above, work, change, S, from, colors: given?.length ? given : null, taken, engine, w, gpu: gpuState.state === 'ready' ? gpuState.device ?? undefined : undefined })
   // (The lean's program is started before the band's is waited for: the browser compiles the two side by side.)
   if (engine && !taken) leanCompiled()
   const b = engine && bandOf()
   if (!engine || !b) {
     taken?.lean.end()
+    if (gpuState.state === 'ready' && gpuState.device) {
+      return sweep_gpu({ at: point, keep, under, span, above, tune, work, change, ...own }, S, from, gpuState.device)
+    }
     return sweep_cssFallback({ at: point, keep, under, span, above, tune, work, change, ...own }, S, from)
   }
   playing = true
@@ -1399,6 +1435,7 @@ export function sweepPage({ at: point, keep, under = keep, span, above, tune, wo
   gl.clearColor(0, 0, 0, 0)
   gl.clear(gl.COLOR_BUFFER_BIT)
   document.body.appendChild(canvas)
+  const mirrored = gpuState.state === 'ready' && gpuState.device ? mirrorCanvas(canvas, gpuState.device) : null
 
   /**
    * The page goes all the way in while it waits (`hold` is no less than `strike`: glimm's
@@ -1543,6 +1580,7 @@ export function sweepPage({ at: point, keep, under = keep, span, above, tune, wo
     lean = null
     sunk.end()
     transition?.skipTransition()
+    mirrored?.dispose()
     canvas.remove()
     playing = false
     letGo()
@@ -1622,6 +1660,7 @@ export function sweepPage({ at: point, keep, under = keep, span, above, tune, wo
     if (over) clear()
     gl.clear(gl.COLOR_BUFFER_BIT)
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+    mirrored?.draw()
     return true
   })
   return true
@@ -1675,7 +1714,6 @@ export function sweepFrom(pressed: Element, from: SweepFrom = SWEEP.from): Pick<
 export function warmSweep(control?: Element, from: SweepFrom = SWEEP.from): () => void {
   if (typeof window === 'undefined') return () => {}
   const gpu = liquidGpu_State()
-  if (gpu.state === 'ready') return () => {}
   if (gpu.state === 'idle' || gpu.state === 'pending') {
     void liquidGpu_Device()
     return () => {}

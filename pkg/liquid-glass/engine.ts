@@ -1,4 +1,4 @@
-import { liquidGpu_CreateSurface, liquidGpu_Device, type LiquidGpuSurface } from './gpu-renderer'
+import { liquidGpu_CreateSurface, liquidGpu_Device, liquidGpu_Mirror, liquidGpu_ReleaseMirror, type LiquidGpuSurface } from './gpu-renderer'
 
 export type Rgb = [number, number, number]
 export type Rgba = [number, number, number, number]
@@ -5131,7 +5131,103 @@ function createEngine(): GlassEngine | null {
   }
 }
 
+function createGpuMirrorEngine(reference: GlassEngine): GlassEngine {
+  type Mirror = {
+    surface: LiquidGpuSurface | null
+    drawn?: () => void
+    lost: () => void
+    wrappedDrawn: () => void
+    wrappedLost: () => void
+    scheduled: boolean
+    removed: boolean
+  }
+  const mirrors = new Map<GlassView, Mirror>()
+
+  const release = (view: GlassView, mirror: Mirror) => {
+    mirror.removed = true
+    const surface = mirror.surface
+    if (surface) {
+      liquidGpu_ReleaseMirror(surface, view.canvas)
+      surface.dispose()
+      mirror.surface = null
+    }
+  }
+
+  const paint = (view: GlassView, mirror: Mirror) => {
+    if (mirror.removed || mirrors.get(view) !== mirror || !mirror.surface) return
+    if (view.canvas.width < 1 || view.canvas.height < 1) return
+    if (!liquidGpu_Mirror(mirror.surface, view.canvas)) {
+      mirror.surface.dispose()
+      mirror.surface = null
+    }
+  }
+
+  return {
+    prepare: (parts, urgent) => reference.prepare(parts, urgent),
+    add: (view) => {
+      if (mirrors.has(view)) return
+      const mirror: Mirror = {
+        surface: null,
+        drawn: view.drawn,
+        lost: view.lost,
+        wrappedDrawn: () => {},
+        wrappedLost: () => {},
+        scheduled: false,
+        removed: false,
+      }
+      mirrors.set(view, mirror)
+      mirror.wrappedDrawn = () => {
+        mirror.drawn?.()
+        if (mirror.scheduled) return
+        mirror.scheduled = true
+        queueMicrotask(() => {
+          mirror.scheduled = false
+          paint(view, mirror)
+        })
+      }
+      mirror.wrappedLost = () => {
+        release(view, mirror)
+        mirror.lost()
+      }
+      view.drawn = mirror.wrappedDrawn
+      view.lost = mirror.wrappedLost
+      reference.add(view)
+      void liquidGpu_Device().then(async (gpu) => {
+        if (!gpu || mirror.removed || mirrors.get(view) !== mirror) return
+        const surface = await liquidGpu_CreateSurface(view.canvas, gpu)
+        if (!surface) return
+        if (mirror.removed || mirrors.get(view) !== mirror) {
+          surface.dispose()
+          return
+        }
+        mirror.surface = surface
+        paint(view, mirror)
+        void gpu.device.lost.then(() => release(view, mirror))
+      })
+    },
+    remove: (view) => {
+      const mirror = mirrors.get(view)
+      if (mirror) {
+        release(view, mirror)
+        if (view.drawn === mirror.wrappedDrawn) view.drawn = mirror.drawn
+        if (view.lost === mirror.wrappedLost) view.lost = mirror.lost
+        mirrors.delete(view)
+      }
+      reference.remove(view)
+    },
+    wake: () => reference.wake(),
+    drive: (step) => reference.drive(step),
+    light: (view, how) => reference.light(view, how),
+    lit: (view) => reference.lit(view),
+    awaits: (host) => reference.awaits(host),
+    resolveColor: (css) => reference.resolveColor(css),
+  }
+}
+
 function createGpuEngine(): GlassEngine {
+  const reference = createEngine()
+  if (reference) return createGpuMirrorEngine(reference)
+
   const views = new Set<GlassView>()
   const surfaces = new Map<GlassView, LiquidGpuSurface>()
   const preparing = new Map<GlassView, Promise<LiquidGpuSurface | null>>()
@@ -5179,8 +5275,10 @@ function createGpuEngine(): GlassEngine {
     }
     const surface = await pending
     preparing.delete(view)
-    if (surface && views.has(view) && !fallback && !terminal) surfaces.set(view, surface)
-    else surface?.dispose()
+    if (surface && views.has(view) && !fallback && !terminal) {
+      surfaces.set(view, surface)
+      view.dirty = true
+    } else surface?.dispose()
     return surface
   }
 

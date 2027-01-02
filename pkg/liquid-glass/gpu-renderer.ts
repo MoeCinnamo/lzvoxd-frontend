@@ -37,7 +37,7 @@ export type LiquidGpuDevice = {
 }
 
 export type LiquidGpuFrame = {
-  mode: 'glass' | 'gather' | 'sweep' | 'wave'
+  mode: 'glass' | 'gather' | 'sweep' | 'wave' | 'copy'
   width: number
   height: number
   center?: { x: number; y: number }
@@ -64,7 +64,7 @@ const TEXTURE_COPY_DST = 2
 const TEXTURE_RENDER_ATTACHMENT = 16
 const BUFFER_COPY_DST = 8
 const UNIFORM = 64
-const MODES = { glass: 0, gather: 1, sweep: 2, wave: 3 } as const
+const MODES = { glass: 0, gather: 1, sweep: 2, wave: 3, copy: 4 } as const
 
 const WGSL = `
 struct Params {
@@ -102,7 +102,9 @@ fn fragmentMain(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32
   var alpha = 0.0;
   var color = params.d.rgb;
 
-  if (mode < 0.5) {
+  if (mode > 3.5) {
+    return textureSample(image, imageSampler, uv);
+  } else if (mode < 0.5) {
     let halfSize = max(params.b.xy, vec2<f32>(0.5));
     let radius = clamp(params.b.z, 0.0, min(halfSize.x, halfSize.y));
     let sdf = roundedBox(point - params.a.zw, halfSize, radius);
@@ -330,7 +332,11 @@ export async function liquidGpu_CreateSurface(target: HTMLCanvasElement, gpu: Li
           const sourceHeight = frame.source ? ((frame.source as HTMLCanvasElement).height || frame.height) : 1
           if (!image || imageSize !== `${sourceWidth}x${sourceHeight}`) makeImage(sourceWidth, sourceHeight)
           if (frame.source) {
-            gpu.device.queue.copyExternalImageToTexture({ source: frame.source }, { texture: image }, [sourceWidth, sourceHeight])
+            gpu.device.queue.copyExternalImageToTexture(
+              { source: frame.source },
+              { texture: image, premultipliedAlpha: frame.mode === 'copy' },
+              [sourceWidth, sourceHeight],
+            )
           } else {
             gpu.device.queue.writeTexture({ texture: image }, new Uint8Array([0, 0, 0, 0]), { bytesPerRow: 4 }, [1, 1])
           }
@@ -371,4 +377,68 @@ export async function liquidGpu_CreateSurface(target: HTMLCanvasElement, gpu: Li
     console.warn(`[WARN] WebGPU glass pipeline failed (${message})`)
     return null
   }
+}
+
+type LiquidGpuMirrorStyle = {
+  source: HTMLCanvasElement
+  opacity: string
+  priority: string
+  attributes: Map<LiquidGpuMirrorAttribute, string | null>
+}
+
+const LIQUID_GPU_MIRROR_ATTRIBUTES = ['data-glass-skip', 'data-glass-gather', 'data-sweep-band'] as const
+type LiquidGpuMirrorAttribute = (typeof LIQUID_GPU_MIRROR_ATTRIBUTES)[number]
+
+const mirrorStyles = new WeakMap<LiquidGpuSurface, LiquidGpuMirrorStyle>()
+
+/** Mirrors a reference-rendered canvas through WebGPU without changing its pixels. */
+export function liquidGpu_Mirror(surface: LiquidGpuSurface, source: HTMLCanvasElement): boolean {
+  let saved = mirrorStyles.get(surface)
+  if (!saved || saved.source !== source) {
+    saved = {
+      source,
+      opacity: source.style.getPropertyValue('opacity'),
+      priority: source.style.getPropertyPriority('opacity'),
+      attributes: new Map(LIQUID_GPU_MIRROR_ATTRIBUTES.map((name) => [name, source.getAttribute(name)])),
+    }
+    mirrorStyles.set(surface, saved)
+  }
+
+  surface.canvas.className = source.className
+  surface.canvas.style.cssText = source.style.cssText
+  for (const name of LIQUID_GPU_MIRROR_ATTRIBUTES) {
+    const value = saved.attributes.get(name)
+    if (value == null) surface.canvas.removeAttribute(name)
+    else {
+      surface.canvas.setAttribute(name, value)
+      if (name !== 'data-glass-skip') source.removeAttribute(name)
+    }
+  }
+  if (saved.opacity) surface.canvas.style.setProperty('opacity', saved.opacity, saved.priority)
+  else surface.canvas.style.removeProperty('opacity')
+  surface.canvas.style.pointerEvents = 'none'
+
+  const dpr = Math.min(window.devicePixelRatio || 1, 2)
+  const copied = surface.render({
+    mode: 'copy',
+    width: Math.max(1, source.width / dpr),
+    height: Math.max(1, source.height / dpr),
+    source,
+  })
+  if (copied) source.style.setProperty('opacity', '0', 'important')
+  else liquidGpu_ReleaseMirror(surface, source)
+  return copied
+}
+
+/** Restores a mirrored canvas before its WebGPU surface is removed. */
+export function liquidGpu_ReleaseMirror(surface: LiquidGpuSurface, source: HTMLCanvasElement) {
+  const saved = mirrorStyles.get(surface)
+  if (!saved || saved.source !== source) return
+  if (saved.opacity) source.style.setProperty('opacity', saved.opacity, saved.priority)
+  else source.style.removeProperty('opacity')
+  for (const [name, value] of saved.attributes) {
+    if (value == null) source.removeAttribute(name)
+    else source.setAttribute(name, value)
+  }
+  mirrorStyles.delete(surface)
 }
