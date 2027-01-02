@@ -8,6 +8,8 @@ export const CONFIG_DEFAULT: ConfigData = {
   siteName: "lzvoxd",
 };
 
+const CONFIG_LOAD_TIMEOUT_MS = 2500;
+
 /**
  * Validates and normalizes a raw JSON payload read from /config.json.
  */
@@ -36,8 +38,16 @@ function config_parsePayload(raw: unknown): ConfigData {
  * @returns Resolved ConfigData object.
  */
 export async function config_Load(url = "/config.json"): Promise<ConfigData> {
+  const controller = new AbortController();
+  const timeout = window.setTimeout(
+    () => controller.abort(),
+    CONFIG_LOAD_TIMEOUT_MS,
+  );
   try {
-    const response = await fetch(url, { cache: "no-store" });
+    const response = await fetch(url, {
+      cache: "no-store",
+      signal: controller.signal,
+    });
     if (!response.ok) {
       throw new Error(`HTTP ${response.status} ${response.statusText}`);
     }
@@ -49,5 +59,7 @@ export async function config_Load(url = "/config.json"): Promise<ConfigData> {
     const message = err instanceof Error ? err.message : String(err);
     console.warn(`[WARN] Failed to load ${url} (${message}); using default config`);
     return CONFIG_DEFAULT;
+  } finally {
+    window.clearTimeout(timeout);
   }
 }

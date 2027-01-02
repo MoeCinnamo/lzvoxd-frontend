@@ -1,4 +1,5 @@
 import { HANDED_ON, LIGHT, stepSpring, type Spring } from '../../engine'
+import { liquidGpu_CreateSurface, liquidGpu_Device, type LiquidGpuSurface } from '../../gpu-renderer'
 import type { LensState } from './physics'
 import { glassTokens, hexToRgb, type GlassThemeName, type GlassTokens } from './tokens'
 
@@ -1105,10 +1106,168 @@ async function createRuntime(first?: GlassViewSpec) {
   }
 }
 
-let runtime: ReturnType<typeof createRuntime> | null = null
+type GlassRuntime = Awaited<ReturnType<typeof createRuntime>>
+
+async function createGpuRuntime(gpu: NonNullable<Awaited<ReturnType<typeof liquidGpu_Device>>>, first?: GlassViewSpec): Promise<GlassRuntime> {
+  type GpuView = {
+    canvas: HTMLCanvasElement
+    spec: () => GlassViewSpec
+    onGone: (gone: boolean) => void
+    surface: LiquidGpuSurface
+    bgCanvas: HTMLCanvasElement
+    bg: CanvasRenderingContext2D
+    fg: CanvasRenderingContext2D
+    dirty: boolean
+    disposed: boolean
+    fallback: GlassViewHandle | null
+  }
+  const views = new Set<GpuView>()
+  const dpr = () => Math.min(window.devicePixelRatio || 1, 2)
+  let raf = 0
+  let last = 0
+  let fallback: GlassRuntime | null = null
+  let fallbackPromise: Promise<GlassRuntime | null> | null = null
+
+  const useFallback = async () => {
+    if (fallback) return fallback
+    try {
+      fallbackPromise ??= createRuntime(first)
+      fallback = await fallbackPromise
+      if (!fallback) return null
+      for (const view of views) {
+        if (view.disposed || view.fallback) continue
+        view.surface.dispose()
+        view.fallback = await fallback.createView(view.canvas, view.spec, view.onGone)
+        view.dirty = false
+      }
+      return fallback
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      console.warn(`[WARN] WebGL glass fallback unavailable (${message})`)
+      fallback = null
+      fallbackPromise = Promise.resolve(null)
+      for (const view of views) {
+        view.fallback?.dispose()
+        view.fallback = null
+        view.surface.dispose()
+        view.onGone(true)
+      }
+      return null
+    }
+  }
+
+  const render = (view: GpuView) => {
+    const spec = view.spec()
+    const ratio = dpr()
+    const width = Math.max(2, Math.round(spec.width * ratio))
+    const height = Math.max(2, Math.round(spec.height * ratio))
+    if (view.bgCanvas.width !== width || view.bgCanvas.height !== height) {
+      view.bgCanvas.width = width
+      view.bgCanvas.height = height
+      view.canvas.width = width
+      view.canvas.height = height
+    }
+    view.bg.setTransform(ratio, 0, 0, ratio, 0, 0)
+    view.bg.clearRect(0, 0, spec.width, spec.height)
+    view.fg.setTransform(ratio, 0, 0, ratio, 0, 0)
+    view.fg.clearRect(0, 0, spec.width, spec.height)
+    const paint: GlassPaint = (painter, values) => {
+      painter(view.bg, values)
+    }
+    const lens = spec.draw(view.bg, view.fg, glassTokens[themeOf(view.canvas)], themeOf(view.canvas), paint)
+    const drew = view.surface.render({
+      mode: 'glass',
+      width: spec.width,
+      height: spec.height,
+      center: { x: lens.x * spec.unit, y: lens.y * spec.unit },
+      half: { x: lens.hx * lens.stretchX * spec.unit, y: lens.hy * lens.stretchY * spec.unit },
+      radius: lens.radius * spec.unit,
+      strength: Math.max(lens.rim, lens.topRefl, lens.inner),
+      tint: hexToRgb(lens.frostCenter ?? glassTokens[themeOf(view.canvas)].frostCenter),
+      blur: lens.blurEdge * spec.unit,
+      source: view.bgCanvas,
+    })
+    if (!drew) {
+      void useFallback()
+      return false
+    }
+    view.surface.canvas.style.opacity = '1'
+    view.onGone(false)
+    return true
+  }
+
+  const tick = (now: number) => {
+    raf = 0
+    const dt = last ? Math.min((now - last) / 1000, 1 / 30) : 1 / 60
+    last = now
+    let moving = false
+    for (const view of views) {
+      if (view.disposed || view.fallback) continue
+      const spec = view.spec()
+      if (spec.step?.(dt, window.matchMedia('(prefers-reduced-motion: reduce)').matches)) moving = true
+      if (!view.dirty && !moving) continue
+      view.dirty = false
+      if (!render(view)) return
+    }
+    if (moving) raf = requestAnimationFrame(tick)
+    else last = 0
+  }
+
+  const wake = () => {
+    if (!raf) raf = requestAnimationFrame(tick)
+  }
+
+  void gpu.device.lost.then(() => {
+    void useFallback()
+  })
+
+  return {
+    async createView(canvas, spec, onGone) {
+      const surface = await liquidGpu_CreateSurface(canvas, gpu)
+      if (!surface) {
+        const gl = await useFallback()
+        if (gl) return gl.createView(canvas, spec, onGone)
+        onGone(true)
+        return { invalidate() {}, dispose() {} }
+      }
+      const bgCanvas = document.createElement('canvas')
+      const fgCanvas = document.createElement('canvas')
+      const bg = bgCanvas.getContext('2d')
+      const fg = fgCanvas.getContext('2d')
+      if (!bg || !fg) {
+        surface.dispose()
+        const gl = await useFallback()
+        if (gl) return gl.createView(canvas, spec, onGone)
+        onGone(true)
+        return { invalidate() {}, dispose() {} }
+      }
+      const view: GpuView = { canvas, spec, onGone, surface, bgCanvas, bg, fg, dirty: true, disposed: false, fallback: null }
+      views.add(view)
+      render(view)
+      wake()
+      return {
+        invalidate: () => {
+          if (view.fallback) view.fallback.invalidate()
+          else {
+            view.dirty = true
+            wake()
+          }
+        },
+        dispose: () => {
+          view.disposed = true
+          views.delete(view)
+          view.surface.dispose()
+          view.fallback?.dispose()
+        },
+      }
+    },
+  }
+}
+
+let runtime: Promise<GlassRuntime> | null = null
 
 /** Lazily creates the shared renderer (client only), for the control that asks first. */
 export function getGlassRuntime(first?: GlassViewSpec) {
-  runtime ??= createRuntime(first)
+  runtime ??= liquidGpu_Device().then((gpu) => gpu ? createGpuRuntime(gpu, first) : createRuntime(first))
   return runtime
 }

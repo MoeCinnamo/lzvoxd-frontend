@@ -48,9 +48,8 @@ const LazySettingsPage = lazy(() =>
 
 /**
  * Root application shell. Loads runtime config.json and the active i18n locale
- * concurrently via Promise.all, enforces hash-based auth route guards
- * (`#/login` when signed out, `#/agents` by default when signed in), and
- * lazy-loads page chunks.
+ * independently, enforces hash-based auth route guards (`#/login` when signed
+ * out, `#/agents` by default when signed in), and lazy-loads page chunks.
  */
 export function App() {
   const [config, setConfig] = useState<ConfigData>(CONFIG_DEFAULT);
@@ -66,14 +65,21 @@ export function App() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([config_Load(), i18n_Load(locale)]).then(
-      ([loadedConfig, loadedMessages]) => {
-        if (!active) return;
-        setConfig(loadedConfig);
-        setMessages(loadedMessages);
-        document.documentElement.lang = locale;
-      },
-    );
+    void config_Load().then((loadedConfig) => {
+      if (active) setConfig(loadedConfig);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void i18n_Load(locale).then((loadedMessages) => {
+      if (!active) return;
+      setMessages(loadedMessages);
+      document.documentElement.lang = locale;
+    });
     return () => {
       active = false;
     };
